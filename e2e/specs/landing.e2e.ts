@@ -1,5 +1,5 @@
 import { expect, test } from "../test";
-import { expectVerificationRequired, resetContent, retryableSubmission } from "../helpers";
+import { expectSubmissionRetry, expectVerificationRequired, loseFirstSubmissionResponse, resetContent, retryableSubmission } from "../helpers";
 
 test.describe("landing page", () => {
   test.beforeEach(async ({ request }) => resetContent(request));
@@ -174,6 +174,22 @@ test.describe("inquiry form", () => {
     await page.route("/api/inquiries", (route) => route.abort());
     await submitInquiry(page);
     await expect(page.locator("form").getByRole("alert")).toContainText("Network error");
+  });
+
+  for (const edited of [false, true]) test(`retries a ${edited ? "revised" : "matching"} inquiry after losing the saved response`, async ({ page }) => {
+    const attempts = await loseFirstSubmissionResponse(page, "/api/inquiries");
+    await submitInquiry(page);
+    await expect(page.locator("form").getByRole("alert")).toContainText("Network error");
+    const submit = page.getByRole("button", { name: /Send Inquiry/ });
+    await expect(submit).toBeEnabled();
+    const token = page.locator('[name="cf-turnstile-response"]');
+    await expect(token).toHaveValue("e2e-inquiry");
+    await token.evaluate((input: HTMLInputElement) => { input.value = "e2e-inquiry-refreshed"; });
+    if (edited) await page.getByLabel("Message / Order Details").fill("Three pallets instead.");
+    await submit.click();
+    await expect(page.getByRole("status")).toContainText("Thanks — inquiry received");
+    const reference = expectSubmissionRetry(attempts, edited, /^INQ-\d{4}-\d{5}$/);
+    await expect(page.getByRole("status")).toContainText(reference);
   });
 
   for (const status of [429, 503]) test(`requires verification and preserves entered details and the key when retrying after ${status}`, async ({ page }) => {

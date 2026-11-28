@@ -3,7 +3,7 @@
 import { type FormEvent, useRef, useState } from "react";
 import { useFormAnalytics } from "@/lib/useFormAnalytics";
 import { Turnstile } from "@/components/Turnstile";
-import { IDEMPOTENCY_HEADER } from "@/lib/validation";
+import { IDEMPOTENCY_HEADER, submissionAttempt } from "@/lib/validation";
 import {
   type FieldIssue,
   type QuoteResponse,
@@ -42,8 +42,7 @@ export function QuoteForm({ items, disabled, onSubmitted, onUnavailable, turnsti
   const [issues, setIssues] = useState<FieldIssue[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
-  // One key per quote request: retries of the same submission reuse it, so the API stores it once.
-  const idempotencyKey = useRef<string | null>(null);
+  const attempt = useRef<ReturnType<typeof submissionAttempt> | null>(null);
 
   const issueFor = (path: string) => issues.find((i) => i.path === path)?.message;
 
@@ -83,17 +82,15 @@ export function QuoteForm({ items, disabled, onSubmitted, onUnavailable, turnsti
     await submitQuote(parsed.data, token);
   }
 
-  const submissionKey = () => idempotencyKey.current ??= crypto.randomUUID();
-
   async function submitQuote(data: QuoteRequest, token: string) {
     setPending(true);
     setIssues([]);
     setError(null);
-    const key = submissionKey();
     try {
+      attempt.current = submissionAttempt(attempt.current, data);
       const res = await fetch("/api/quotes", {
         method: "POST",
-        headers: { ...analytics.headers(), "content-type": "application/json", [IDEMPOTENCY_HEADER]: key },
+        headers: { ...analytics.headers(), "content-type": "application/json", [IDEMPOTENCY_HEADER]: attempt.current.key },
         body: JSON.stringify({ ...data, "cf-turnstile-response": token }),
       });
       const body = (await res.json()) as QuoteResponse;

@@ -7,6 +7,9 @@ import { acsSender, escapeHtml, getEmailConfig, type EmailDeps, type EmailSender
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const SNIPPET_MAX = 140;
+const DIGEST_LOCK_ID = 0x4c454144;
+
+type DigestQueries = Pick<Database, "select" | "insert">;
 
 const toronto = new Intl.DateTimeFormat("en-CA", {
   timeZone: "America/Toronto",
@@ -39,7 +42,7 @@ export interface DigestLead {
   snippet: string;
 }
 
-export async function listLeadsSince(db: Database, since: Date, until: Date): Promise<DigestLead[]> {
+export async function listLeadsSince(db: DigestQueries, since: Date, until: Date): Promise<DigestLead[]> {
   const quotes = await db
     .select({
       referenceNumber: quoteRequests.referenceNumber,
@@ -135,15 +138,16 @@ export function buildDigestEmail(
 }
 
 export type DigestResult =
-  | { ok: true; status: 200; leadCount: number; since: string; until: string }
+  | { ok: true; status: 200; sent: true; leadCount: number; since: string; until: string }
+  | { ok: true; status: 200; sent: false; reason: "already_running" }
   | { ok: false; status: 502 | 503; message: string };
 
-async function readCursor(db: Database) {
+async function readCursor(db: DigestQueries) {
   const [row] = await db.select({ coveredThrough: leadDigestCursor.coveredThrough }).from(leadDigestCursor).limit(1);
   return row?.coveredThrough ?? null;
 }
 
-async function saveCursor(db: Database, until: Date) {
+async function saveCursor(db: DigestQueries, until: Date) {
   await db
     .insert(leadDigestCursor)
     .values({ id: 1, coveredThrough: until })
@@ -170,16 +174,23 @@ export async function runLeadDigest(getDatabase: () => Database, deps?: EmailDep
     return { ok: false, status: 503, message: "Email not configured" };
   }
 
-  const db = getDatabase();
-  const until = deps?.now ?? new Date();
-  const since = (await readCursor(db)) ?? new Date(until.getTime() - DAY_MS);
-  const leads = await listLeadsSince(db, since, until);
-  try {
-    await send(buildDigestEmail(leads, since, until, { sender: config.sender, internalRecipient: config.internalRecipient }));
-  } catch {
-    console.error("[email] Failed reference=digest type=digest reason=digest_undeliverable");
-    return { ok: false, status: 502, message: "Email failed" };
-  }
-  await saveCursor(db, until);
-  return { ok: true, status: 200, leadCount: leads.length, since: since.toISOString(), until: until.toISOString() };
+  const recipients = { sender: config.sender, internalRecipient: config.internalRecipient };
+  return getDatabase().transaction(async (tx): Promise<DigestResult> => {
+    const lock = await tx.execute<{ acquired: boolean }>(
+      sql`select pg_try_advisory_xact_lock(${DIGEST_LOCK_ID}::bigint) as acquired`,
+    );
+    if (!lock.rows[0].acquired) return { ok: true, status: 200, sent: false, reason: "already_running" };
+
+    const until = deps?.now ?? new Date();
+    const since = (await readCursor(tx)) ?? new Date(until.getTime() - DAY_MS);
+    const leads = await listLeadsSince(tx, since, until);
+    try {
+      await send(buildDigestEmail(leads, since, until, recipients));
+    } catch {
+      console.error("[email] Failed reference=digest type=digest reason=digest_undeliverable");
+      return { ok: false, status: 502, message: "Email failed" };
+    }
+    await saveCursor(tx, until);
+    return { ok: true, status: 200, sent: true, leadCount: leads.length, since: since.toISOString(), until: until.toISOString() };
+  });
 }

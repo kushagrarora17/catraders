@@ -1,7 +1,12 @@
 import { createRequire } from "node:module";
 
 const originalFetch = globalThis.fetch;
-const actions = new Map([["e2e-inquiry", "inquiry"], ["e2e-quote", "quote"]]);
+const actions = new Map([
+  ["e2e-inquiry", "inquiry"],
+  ["e2e-inquiry-refreshed", "inquiry"],
+  ["e2e-quote", "quote"],
+  ["e2e-quote-refreshed", "quote"],
+]);
 globalThis.fetch = async function (input, init) {
   if (String(input) === "https://challenges.cloudflare.com/turnstile/v0/siteverify") {
     const { secret, response } = JSON.parse(init.body);

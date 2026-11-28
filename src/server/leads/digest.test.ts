@@ -244,4 +244,41 @@ describe.skipIf(!process.env.DATABASE_URL)("lead digest (Postgres)", () => {
     expect(retried[0].content.plainText).toContain(inquiry.referenceNumber);
     expect(retried[0].content.plainText).toContain("Company: Held Leads");
   });
+
+  test("skips an overlapping run and leaves the cursor with the run that sent mail", async () => {
+    const db = getDb();
+    await db.delete(leadDigestCursor);
+    const enteredSend = Promise.withResolvers<void>();
+    const finishSend = Promise.withResolvers<void>();
+    const config = { connectionString: "unused", ...sender };
+    const until = new Date("2000-01-05T13:00:00.000Z");
+    const sent: EmailMessage[] = [];
+
+    const first = runLeadDigest(() => db, {
+      now: until,
+      config,
+      send: async (message) => {
+        sent.push(message);
+        enteredSend.resolve();
+        await finishSend.promise;
+      },
+    });
+    try {
+      await Promise.race([enteredSend.promise, first]);
+      const overlapping = await runLeadDigest(() => db, {
+        now: new Date("2000-01-06T13:00:00.000Z"),
+        config,
+        send: async (message) => { sent.push(message); },
+      });
+      expect(overlapping).toEqual({ ok: true, status: 200, sent: false, reason: "already_running" });
+      expect(await db.select().from(leadDigestCursor)).toEqual([]);
+    } finally {
+      finishSend.resolve();
+      await first;
+    }
+    expect(await first).toMatchObject({ ok: true, sent: true, until: until.toISOString() });
+    expect(sent).toHaveLength(1);
+    const [cursor] = await db.select().from(leadDigestCursor);
+    expect(cursor.coveredThrough).toEqual(until);
+  });
 });
