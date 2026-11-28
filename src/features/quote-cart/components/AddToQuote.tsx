@@ -9,14 +9,16 @@ export function AddToQuote({ product }: { product: Omit<QuoteItem, "quantity"> }
   const addItem = useQuoteStore((s) => s.addItem);
   const [quantity, setQuantity] = useState(1);
   const [added, setAdded] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   return (
     <form
       className="flex flex-wrap items-center gap-3"
       onSubmit={(event) => {
         event.preventDefault();
-        addItem({ ...product, quantity });
-        setAdded(true);
+        const error = addItem({ ...product, quantity });
+        setError(error);
+        setAdded(!error);
       }}
     >
       <label className="flex items-center gap-2 text-sm">
@@ -38,6 +40,7 @@ export function AddToQuote({ product }: { product: Omit<QuoteItem, "quantity"> }
           Added — view quote
         </Link>
       )}
+      {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
     </form>
   );
 }

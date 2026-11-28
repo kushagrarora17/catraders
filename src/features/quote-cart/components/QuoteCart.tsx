@@ -3,8 +3,8 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useHydrated } from "@/lib/useHydrated";
-import { type AvailabilityResponse, MAX_ITEM_QUANTITY } from "../schema";
-import { useQuoteStore } from "../store/useQuoteStore";
+import { type AvailabilityResponse, MAX_ITEM_QUANTITY, MAX_QUOTE_ITEMS, quoteItemQuantitySchema } from "../schema";
+import { type QuoteItem, useQuoteStore } from "../store/useQuoteStore";
 import { QuoteForm } from "./QuoteForm";
 
 type Availability = Record<string, { exists: boolean; inStock: boolean }>;
@@ -21,9 +21,10 @@ export function QuoteCart({ turnstileSiteKey }: { turnstileSiteKey?: string }) {
 
   // Re-check stock whenever the set of products changes; the CMS may have
   // removed a product or changed its stock since it was added.
+  const tooManyProducts = items.length > MAX_QUOTE_ITEMS;
   const idsKey = items.map((i) => i.productId).sort().join(",");
   useEffect(() => {
-    if (!idsKey) return;
+    if (!idsKey || tooManyProducts) return;
     const controller = new AbortController();
     fetch(`/api/availability?ids=${encodeURIComponent(idsKey)}`, { signal: controller.signal })
       .then((res) => (res.ok ? (res.json() as Promise<AvailabilityResponse>) : null))
@@ -32,7 +33,7 @@ export function QuoteCart({ turnstileSiteKey }: { turnstileSiteKey?: string }) {
       })
       .catch(() => {});
     return () => controller.abort();
-  }, [idsKey]);
+  }, [idsKey, tooManyProducts]);
 
   if (referenceNumber) {
     return (
@@ -66,6 +67,7 @@ export function QuoteCart({ turnstileSiteKey }: { turnstileSiteKey?: string }) {
     return status.exists ? null : "No longer available";
   };
   const hasUnavailable = items.some((i) => unavailableReason(i.productId));
+  const cartIssues = quoteCartIssues(items, tooManyProducts, hasUnavailable);
 
   return (
     <div className="space-y-8">
@@ -97,12 +99,7 @@ export function QuoteCart({ turnstileSiteKey }: { turnstileSiteKey?: string }) {
                     max={MAX_ITEM_QUANTITY}
                     value={item.quantity}
                     aria-label={`Quantity for ${item.title}`}
-                    onChange={(e) =>
-                      updateQuantity(
-                        item.productId,
-                        Math.min(MAX_ITEM_QUANTITY, Math.max(1, Number(e.target.value) || 1)),
-                      )
-                    }
+                    onChange={(e) => updateQuantity(item.productId, Number(e.target.value))}
                     className="w-20 rounded-xs border border-border bg-transparent px-2 py-1"
                   />
                 </td>
@@ -119,11 +116,11 @@ export function QuoteCart({ turnstileSiteKey }: { turnstileSiteKey?: string }) {
 
       <section className="space-y-3">
         <h2 className="text-lg font-semibold">Your details</h2>
-        <UnavailableNotice unavailable={hasUnavailable} />
+        {cartIssues.map((issue) => <p key={issue} role="alert" className="text-sm text-destructive">{issue}</p>)}
         <QuoteForm
           turnstileSiteKey={turnstileSiteKey}
           items={items}
-          disabled={hasUnavailable}
+          disabled={cartIssues.length > 0}
           onSubmitted={(ref) => {
             setReferenceNumber(ref);
             clearQuote();
@@ -140,8 +137,14 @@ export function QuoteCart({ turnstileSiteKey }: { turnstileSiteKey?: string }) {
   );
 }
 
-function UnavailableNotice({unavailable}: {unavailable: boolean}) {
-  return unavailable ? <p className="text-sm text-destructive">Remove unavailable products before submitting.</p> : null;
+function quoteCartIssues(items: QuoteItem[], tooManyProducts: boolean, hasUnavailable: boolean) {
+  const issues: string[] = [];
+  if (hasUnavailable) issues.push("Remove unavailable products before submitting.");
+  if (tooManyProducts) issues.push(`Remove products until your quote has ${MAX_QUOTE_ITEMS} or fewer.`);
+  if (items.some((item) => !quoteItemQuantitySchema.safeParse(item.quantity).success)) {
+    issues.push(`Set each quantity to a whole number from 1 to ${MAX_ITEM_QUANTITY.toLocaleString("en-CA")}.`);
+  }
+  return issues;
 }
 
 function ItemStatus({reason, status}: {reason: string | null; status: Availability[string] | undefined}) {

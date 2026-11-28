@@ -25,6 +25,7 @@ export async function POST(req: Request) {
   try {
     const result = await runLeadDigest(getDb);
     if (!result.ok) return NextResponse.json({ message: result.message }, { status: result.status });
+    if (!result.sent) return NextResponse.json({ sent: false, reason: result.reason });
     return NextResponse.json({ sent: true, leadCount: result.leadCount, since: result.since, until: result.until });
   } catch {
     console.error("[lead-digest] Failed");

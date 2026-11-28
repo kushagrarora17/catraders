@@ -6,6 +6,8 @@ export { type FieldIssue, toFieldIssues };
 export const MAX_QUOTE_ITEMS = 50;
 export const MAX_ITEM_QUANTITY = 10_000;
 
+export const quoteItemQuantitySchema = z.number().int().min(1).max(MAX_ITEM_QUANTITY);
+
 const quoteItemSchema = z.object({
   productId: z
     .string()
@@ -13,7 +15,7 @@ const quoteItemSchema = z.object({
     .regex(/^[A-Za-z0-9._-]{1,128}$/, "Invalid product id"),
   title: z.string().trim().min(1).max(255),
   sku: optionalText(100),
-  quantity: z.number().int().min(1).max(MAX_ITEM_QUANTITY),
+  quantity: quoteItemQuantitySchema,
 });
 
 export const quoteRequestSchema = z.object({

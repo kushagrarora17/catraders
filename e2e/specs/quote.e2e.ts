@@ -1,6 +1,7 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "../test";
-import { expectVerificationRequired, retryableSubmission } from "../helpers";
+import { expectSubmissionRetry, expectVerificationRequired, loseFirstSubmissionResponse, retryableSubmission } from "../helpers";
+import { MOCK_URL } from "../env";
 
 type Item = { productId: string; title: string; sku?: string; slug: string; quantity: number };
 
@@ -39,6 +40,61 @@ async function submitQuote(page: Page) {
   await fillDetails(page);
   await page.getByRole("button", { name: "Submit quote request" }).click();
 }
+
+test("shows a limit error when adding more units to a full quote line", async ({ page }) => {
+  await page.goto(`/products/${castrol.slug}`);
+  const add = page.getByRole("button", { name: "Add to quote" });
+  await page.getByRole("spinbutton").fill("10000");
+  await add.click();
+  await expect(page.getByRole("link", { name: "Added — view quote" })).toBeVisible();
+  await page.getByRole("spinbutton").fill("1");
+  await add.click();
+  await expect(page.getByRole("alert").filter({ hasText: "including units already in your quote" })).toBeVisible();
+  await page.goto("/quote");
+  await expect(page.getByLabel(`Quantity for ${castrol.title}`)).toHaveValue("10000");
+});
+
+test("recovers an oversized saved cart on a mobile viewport", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.route("/api/availability?**", (route) => {
+    const ids = new URL(route.request().url()).searchParams.get("ids")?.split(",") ?? [];
+    return route.fulfill({ json: { products: ids.map((id) => ({ id, exists: true, inStock: true })) } });
+  });
+  await openWithCart(page, [
+    { ...castrol, quantity: 10_001 },
+    ...Array.from({ length: 50 }, (_, i) => ({ ...prestone, title: `Coolant ${i}`, productId: `coolant-${i}` })),
+  ]);
+  const submit = page.getByRole("button", { name: "Submit quote request" });
+  await expect(page.getByText("Remove products until your quote has 50 or fewer.")).toBeVisible();
+  await expect(submit).toBeDisabled();
+  await page.getByRole("row", { name: /Coolant 49/ }).getByRole("button", { name: "Remove" }).click();
+  await expect(page.getByText("Remove products until your quote has 50 or fewer.")).toBeHidden();
+  await expect(submit).toBeDisabled();
+  await page.getByLabel(`Quantity for ${castrol.title}`).fill("10000");
+  await expect(submit).toBeEnabled();
+});
+
+for (const edited of [false, true]) test(`retries a ${edited ? "revised" : "matching"} quote after losing the saved response`, async ({ page, request }) => {
+  const attempts = await loseFirstSubmissionResponse(page, "/api/quotes");
+  await openWithCart(page, [castrol]);
+  await submitQuote(page);
+  await expect(page.locator("form").getByRole("alert")).toContainText("Network error");
+  const submit = page.getByRole("button", { name: "Submit quote request" });
+  await expect(submit).toBeEnabled();
+  const token = page.locator('[name="cf-turnstile-response"]');
+  await expect(token).toHaveValue("e2e-quote");
+  await token.evaluate((input: HTMLInputElement) => { input.value = "e2e-quote-refreshed"; });
+  if (edited) await page.getByLabel(`Quantity for ${castrol.title}`).fill("7");
+  await submit.click();
+  await expect(page.getByText(/Your quote request RFQ-.* has been submitted/)).toBeVisible();
+
+  const reference = expectSubmissionRetry(attempts, edited, /^RFQ-\d{4}-\d{5}$/);
+  await expect(page.getByText(reference, { exact: true })).toBeVisible();
+  await expect.poll(async () => {
+    const emails = await (await request.get(`${MOCK_URL}/__emails`)).json() as unknown[];
+    return emails.map((email) => JSON.stringify(email)).filter((email) => email.includes(reference));
+  }).toEqual(Array(2).fill(expect.stringContaining(`× ${edited ? 7 : 2}`)));
+});
 
 test("empty quote links back to the catalog", async ({ page }) => {
   await page.goto("/quote");
