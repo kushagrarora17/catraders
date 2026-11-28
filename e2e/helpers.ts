@@ -31,6 +31,39 @@ export async function retryableSubmission(page: Page, path: string, status: numb
   return keys;
 }
 
+export async function loseFirstSubmissionResponse(page: Page, path: string) {
+  const attempts: { key?: string; status: number; referenceNumber: string }[] = [];
+  await page.route(path, async (route) => {
+    const response = await route.fetch();
+    const { referenceNumber } = await response.json();
+    attempts.push({ key: route.request().headers()["idempotency-key"], status: response.status(), referenceNumber });
+    if (attempts.length === 1) await route.abort();
+    else await route.fulfill({ response });
+  });
+  return attempts;
+}
+
+export function expectSubmissionRetry(
+  attempts: Awaited<ReturnType<typeof loseFirstSubmissionResponse>>,
+  edited: boolean,
+  referencePattern: RegExp,
+) {
+  expect(attempts).toHaveLength(2);
+  const [first, retry] = attempts;
+  expect(first).toMatchObject({ status: 201, referenceNumber: expect.stringMatching(referencePattern) });
+  expect(first.key).toBeTruthy();
+  expect(retry.key).toBeTruthy();
+  if (edited) {
+    expect(retry.status).toBe(201);
+    expect(retry.key).not.toBe(first.key);
+    expect(retry.referenceNumber).not.toBe(first.referenceNumber);
+    expect(retry.referenceNumber).toMatch(referencePattern);
+  } else {
+    expect(retry).toEqual({ ...first, status: 200 });
+  }
+  return retry.referenceNumber;
+}
+
 export async function expectVerificationRequired(page: Page, submit: Locator) {
   await submit.click();
   await expect(page.locator("form").getByRole("alert")).toHaveText("Please complete the verification before submitting.");

@@ -6,8 +6,8 @@ import { Turnstile } from "@/components/Turnstile";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { useHydrated } from "@/lib/useHydrated";
-import { type FieldIssue, IDEMPOTENCY_HEADER, toFieldIssues } from "@/lib/validation";
-import { HONEYPOT_FIELD, INQUIRY_CATEGORIES, type InquiryResponse, inquirySchema, MAX_MESSAGE_LENGTH } from "../schema";
+import { type FieldIssue, IDEMPOTENCY_HEADER, submissionAttempt, toFieldIssues } from "@/lib/validation";
+import { HONEYPOT_FIELD, INQUIRY_CATEGORIES, type Inquiry, type InquiryResponse, inquirySchema, MAX_MESSAGE_LENGTH } from "../schema";
 
 const FIELD_ORDER = ["name", "business", "city", "phone", "email", "category", "message"] as const;
 
@@ -80,8 +80,7 @@ function InquirySubmit({hydrated, pending}: {hydrated: boolean; pending: boolean
 export function InquiryForm({ cities, turnstileSiteKey }: { cities: string[]; turnstileSiteKey?: string }) {
   const analytics = useFormAnalytics("inquiry");
   const { formRef } = analytics;
-  // One key per inquiry: retries of the same submission reuse it, so the API stores it once.
-  const idempotencyKey = useRef<string | null>(null);
+  const attempt = useRef<ReturnType<typeof submissionAttempt> | null>(null);
   const [verificationAttempt, setVerificationAttempt] = useState(0);
   const hydrated = useHydrated();
   const [issues, setIssues] = useState<FieldIssue[]>([]);
@@ -127,26 +126,24 @@ export function InquiryForm({ cities, turnstileSiteKey }: { cities: string[]; tu
       return;
     }
 
-    await submitInquiry(form, data, token);
+    await submitInquiry(form, data, parsed.data, token);
   }
 
-  const submissionKey = () => idempotencyKey.current ??= crypto.randomUUID();
-
-  async function submitInquiry(form: HTMLFormElement, data: Record<string, string>, token: string) {
+  async function submitInquiry(form: HTMLFormElement, data: Record<string, string>, validated: Inquiry, token: string) {
     setPending(true);
     setIssues([]);
-    const key = submissionKey();
     try {
+      attempt.current = submissionAttempt(attempt.current, validated);
       const res = await fetch("/api/inquiries", {
         method: "POST",
-        headers: { ...analytics.headers(), "content-type": "application/json", [IDEMPOTENCY_HEADER]: key },
+        headers: { ...analytics.headers(), "content-type": "application/json", [IDEMPOTENCY_HEADER]: attempt.current.key },
         body: JSON.stringify({ ...data, "cf-turnstile-response": token }),
       });
       const body = (await res.json()) as InquiryResponse;
       if (body.success) {
         if (createdInquiry(res.status, data)) analytics.lead();
         setReference(body.referenceNumber);
-        idempotencyKey.current = null;
+        attempt.current = null;
         form.reset();
         setOtherCity(false);
         return;
