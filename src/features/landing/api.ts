@@ -1,19 +1,29 @@
 import "server-only";
+import { z } from "zod";
 import { SEO_CITY_QUERY } from "@/features/seo/queries";
 import type { SEO_CITY_QUERY_RESULT } from "@/sanity/types";
 import { client } from "@/sanity/client";
 import type { SERVICE_AREA_QUERY_RESULT, TESTIMONIALS_QUERY_RESULT } from "@/sanity/types";
 import { SERVICE_AREA_QUERY, TESTIMONIALS_QUERY } from "./queries";
 
+const testimonialSchema = z.object({
+  name: z.string().trim().min(1),
+  quote: z.string().trim().min(1),
+  role: z.string().nullish(),
+  city: z.string().nullish(),
+  rating: z.number().int().min(1).max(5),
+});
+
 /** Cache tag for landing-page reviews; revalidated by the Sanity webhook. */
 export const TESTIMONIALS_TAG = "automotive-testimonials";
 
-export function getTestimonials() {
-  return client.fetch<TESTIMONIALS_QUERY_RESULT>(
+export async function getTestimonials() {
+  const testimonials = await client.fetch<TESTIMONIALS_QUERY_RESULT>(
     TESTIMONIALS_QUERY,
     {},
     { cache: "force-cache", next: { tags: [TESTIMONIALS_TAG] } },
   );
+  return testimonials.filter((review) => testimonialSchema.safeParse(review).success);
 }
 
 /** Cache tag for the service-area section; revalidated by the Sanity webhook. */
