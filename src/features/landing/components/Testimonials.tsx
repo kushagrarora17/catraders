@@ -4,6 +4,7 @@ import { getTestimonials } from "../api";
 
 const initials = (name: string) =>
   name
+    .trim()
     .split(/\s+/)
     .map((part) => part[0])
     .join("")
