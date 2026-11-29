@@ -1,14 +1,15 @@
 import Link from "next/link";
 import { getLandingLinks } from "@/features/catalog/api";
+import { getTestimonials } from "@/features/landing/api";
 import { Container } from "@/components/ui/container";
 import { BUSINESS_NAME, PARENT_COMPANY_NAME, DESCRIPTION, EMAIL, PHONE_DISPLAY, PHONE_E164 } from "../contact";
-import { NAV_LINKS, PRODUCT_LINKS, CONTACT_HREF } from "../nav";
+import { getNavLinks, PRODUCT_LINKS, CONTACT_HREF } from "../nav";
 import { Logo } from "./Logo";
 
 const linkClass = "text-sm text-muted-foreground transition-colors hover:text-highlight";
 
 export async function SiteFooter() {
-  const links = await getLandingLinks();
+  const [links, testimonials] = await Promise.all([getLandingLinks(), getTestimonials()]);
   return (
     <footer className="border-t-3 border-primary bg-background">
       <Container className="grid gap-10 py-14 md:grid-cols-4">
@@ -22,7 +23,7 @@ export async function SiteFooter() {
             Quick Links
           </h2>
           <ul className="flex flex-col gap-2.5">
-            {NAV_LINKS.map((link) => (
+            {getNavLinks(testimonials.length > 0).map((link) => (
               <li key={link.href}>
                 <Link href={link.href} className={linkClass}>
                   {link.footerLabel}
