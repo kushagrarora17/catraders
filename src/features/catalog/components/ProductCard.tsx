@@ -3,6 +3,7 @@ import Link from "next/link";
 import { urlFor } from "@/sanity/image";
 import type { PRODUCT_LIST_QUERY_RESULT } from "@/sanity/types";
 import { StockBadge } from "./StockBadge";
+import { ProductImageFallback } from "./ProductImageFallback";
 
 type Product = PRODUCT_LIST_QUERY_RESULT[number];
 
@@ -39,7 +40,7 @@ function CardImage({product, eager}: {product: Product; eager: boolean}) {
             className="object-contain p-4"
           />
         ) : (
-          <div className="absolute inset-0 rounded-xs bg-card" />
+          <ProductImageFallback category={product.category?.title} categoryRootSlug={product.categoryRootSlug} />
         )}
       </div>
   );
