@@ -303,6 +303,44 @@ export type Category = {
   sortOrder?: number;
 };
 
+export type SanityReleaseMetadata = {
+  _type: "sanity.releaseMetadata";
+  title?: string;
+  description?: string;
+  releaseType: "asap" | "scheduled" | "undecided";
+  intendedPublishAt?: string;
+  cardinality?: "many" | "one";
+};
+
+export type SystemRelease = {
+  _id: string;
+  _type: "system.release";
+  _createdAt: string;
+  _updatedAt: string;
+  _rev: string;
+  name?: string;
+  state?:
+    | "active"
+    | "archiving"
+    | "unarchiving"
+    | "archived"
+    | "published"
+    | "publishing"
+    | "scheduled"
+    | "scheduling";
+  error?: {
+    message?: string;
+  };
+  publishAt?: string;
+  publishedAt?: string;
+  metadata?: SanityReleaseMetadata;
+  finalDocumentStates?: Array<{
+    id?: string;
+    _key: string;
+  }>;
+  userId?: string;
+};
+
 export type SanityImagePaletteSwatch = {
   _type: "sanity.imagePaletteSwatch";
   background?: string;
@@ -420,6 +458,8 @@ export type AllSanitySchemaTypes =
   | SanityImageCrop
   | SanityImageHotspot
   | Category
+  | SanityReleaseMetadata
+  | SystemRelease
   | SanityImagePaletteSwatch
   | SanityImagePalette
   | SanityImageDimensions
@@ -623,7 +663,55 @@ export type SEO_CATEGORY_QUERY_RESULT = {
   _id: string;
   title: string;
   slug: string;
-  landing: LandingContent | null;
+  landing: {
+    _type: "landingContent";
+    heading: string;
+    seo: {
+      _type: "seo";
+      title: string;
+      description: string;
+    };
+    introduction: string;
+    keywords?: Array<string>;
+    sections: Array<{
+      heading: string;
+      body: Array<{
+        children?: Array<{
+          marks?: Array<string>;
+          text?: string;
+          _type: "span";
+          _key: string;
+        }>;
+        style?: "normal";
+        listItem?: "bullet";
+        markDefs?: null;
+        level?: number;
+        _type: "block";
+        _key: string;
+      }>;
+      _type: "editorialSection";
+      _key: string;
+    }>;
+    comparison?: Array<{
+      option: string;
+      usage: string;
+      selection: string;
+      _type: "comparisonRow";
+      _key: string;
+    }>;
+    faqs: Array<{
+      question: string;
+      answer: string;
+      _type: "faq";
+      _key: string;
+    }>;
+    sources?: Array<{
+      title: string;
+      url: string;
+      _type: "source";
+      _key: string;
+    }>;
+  };
   children: Array<{
     _id: string;
     title: string;
@@ -638,7 +726,55 @@ export type SEO_CITY_QUERY_RESULT = {
   _id: string;
   city: string;
   slug: string;
-  content: LandingContent;
+  content: {
+    _type: "landingContent";
+    heading: string;
+    seo: {
+      _type: "seo";
+      title: string;
+      description: string;
+    };
+    introduction: string;
+    keywords?: Array<string>;
+    sections: Array<{
+      heading: string;
+      body: Array<{
+        children?: Array<{
+          marks?: Array<string>;
+          text?: string;
+          _type: "span";
+          _key: string;
+        }>;
+        style?: "normal";
+        listItem?: "bullet";
+        markDefs?: null;
+        level?: number;
+        _type: "block";
+        _key: string;
+      }>;
+      _type: "editorialSection";
+      _key: string;
+    }>;
+    comparison?: Array<{
+      option: string;
+      usage: string;
+      selection: string;
+      _type: "comparisonRow";
+      _key: string;
+    }>;
+    faqs: Array<{
+      question: string;
+      answer: string;
+      _type: "faq";
+      _key: string;
+    }>;
+    sources?: Array<{
+      title: string;
+      url: string;
+      _type: "source";
+      _key: string;
+    }>;
+  };
 } | null;
 
 // Source: ../src/features/seo/queries.ts

@@ -12,6 +12,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
+      # GitHub also requires contents write for convertPullRequestToDraft.
+      contents: write
       pull-requests: write
     steps:
       - name: Convert new pull request to draft
