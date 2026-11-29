@@ -1,5 +1,6 @@
 import { expect, test } from "../test";
-import { expectSubmissionRetry, expectVerificationRequired, loseFirstSubmissionResponse, resetContent, retryableSubmission } from "../helpers";
+import { expectSubmissionRetry, expectVerificationRequired, loseFirstSubmissionResponse, resetContent, retryableSubmission, sendWebhook } from "../helpers";
+import { MOCK_URL } from "../env";
 
 test.describe("landing page", () => {
   test.beforeEach(async ({ request }) => resetContent(request));
@@ -36,6 +37,42 @@ test.describe("landing page", () => {
     for (const city of ["Windsor", "London", "Kitchener"]) {
       await expect(section.getByRole("list", { name: "Cities we serve" }).getByText(`${city}, ON`)).toBeVisible();
     }
+  });
+
+  for (const state of ["empty", "invalid"] as const) {
+    test(`hides testimonials and navigation when reviews are ${state}`, async ({ page, request }) => {
+      const mutations = state === "empty"
+        ? ["review-ranjit", "review-maria"].map((id) => ({ delete: { id } }))
+        : [
+            { patch: { id: "review-ranjit", set: { name: null } } },
+            { patch: { id: "review-maria", set: { rating: -1 } } },
+          ];
+      expect((await request.post(`${MOCK_URL}/v2026-09-01/data/mutate/production`, { data: { mutations } })).ok()).toBe(true);
+      expect((await sendWebhook(request, JSON.stringify({ _type: "testimonial" }))).ok()).toBe(true);
+
+      await page.goto("/");
+      await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+      await expect(page.locator("#testimonials")).toHaveCount(0);
+      await expect(page.locator('a[href="/#testimonials"]')).toHaveCount(0);
+      await page.setViewportSize({ width: 390, height: 844 });
+      await page.getByRole("button", { name: "Open menu" }).click();
+      await expect(page.locator('a[href="/#testimonials"]')).toHaveCount(0);
+      await expect(page.locator("header").getByRole("link", { name: "Catalog", exact: true })).toBeVisible();
+    });
+  }
+
+  test("keeps valid reviews when another CMS record is malformed", async ({ page, request }) => {
+    expect((await request.post(`${MOCK_URL}/v2026-09-01/data/mutate/production`, {
+      data: { mutations: [{ patch: { id: "review-ranjit", set: { city: { invalid: true } } } }] },
+    })).ok()).toBe(true);
+    expect((await sendWebhook(request, JSON.stringify({ _type: "testimonial" }))).ok()).toBe(true);
+    await page.goto("/");
+    const reviews = page.locator("#testimonials");
+    await expect(reviews.getByText("Great prices on coolant.")).toBeVisible();
+    await expect(reviews.getByText("Reliable deliveries every week.")).toHaveCount(0);
+    await expect(reviews.getByText("Rated 4 out of 5")).toBeAttached();
+    await expect(page.locator("header").getByRole("link", { name: "Testimonials", exact: true })).toBeVisible();
+    await expect(page.locator("footer").getByRole("link", { name: "Testimonials", exact: true })).toBeVisible();
   });
 
   test("hero product categories link to the filtered catalog", async ({ page }) => {

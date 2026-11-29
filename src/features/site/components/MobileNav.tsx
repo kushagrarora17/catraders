@@ -3,10 +3,10 @@
 import Link from "next/link";
 import { useEffect, useId, useRef, useState } from "react";
 import { buttonVariants } from "@/components/ui/button";
-import { NAV_LINKS, CONTACT_HREF } from "../nav";
+import { type NAV_LINKS, CONTACT_HREF } from "../nav";
 
 /** Disclosure menu for small screens. Closes on link click, Escape, or resize to desktop. */
-export function MobileNav() {
+export function MobileNav({ links }: { links: readonly (typeof NAV_LINKS)[number][] }) {
   const [open, setOpen] = useState(false);
   const panelId = useId();
   const buttonRef = useRef<HTMLButtonElement>(null);
@@ -50,7 +50,7 @@ export function MobileNav() {
           className="absolute inset-x-0 top-full motion-safe:animate-fade-in border-b-3 border-primary bg-background shadow-xl"
         >
           <ul className="container-site flex flex-col py-4">
-            {NAV_LINKS.map((link) => (
+            {links.map((link) => (
               <li key={link.href}>
                 <Link
                   href={link.href}
