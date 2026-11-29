@@ -41,6 +41,7 @@ const PRODUCT_CARD_PROJECTION = `{
   inStock,
   "image": images[0],
   "category": category->{ title, "slug": slug.current },
+  "categoryRootSlug": coalesce(category->parent->parent->slug.current, category->parent->slug.current, category->slug.current),
   "attributeLabels": attributeValues[]->label,
   "brandLabels": attributeValues[@->attribute->slug.current == "brand"][]->label
 }`;

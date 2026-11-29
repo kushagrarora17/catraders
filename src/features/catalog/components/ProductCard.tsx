@@ -40,7 +40,7 @@ function CardImage({product, eager}: {product: Product; eager: boolean}) {
             className="object-contain p-4"
           />
         ) : (
-          <ProductImageFallback category={product.category?.title} />
+          <ProductImageFallback category={product.category?.title} categoryRootSlug={product.categoryRootSlug} />
         )}
       </div>
   );

@@ -83,7 +83,7 @@ function ProductFaqs({faqs}: {faqs: Faqs}) {
   </>;
 }
 
-function ProductGallery({images, title, category}: {images: ProductImages; title: string; category?: string | null}) {
+function ProductGallery({images, title, category, categoryRootSlug}: {images: ProductImages; title: string; category?: string | null; categoryRootSlug?: string | null}) {
   return (
         <div className="min-w-0 space-y-4">
           {images.length ? (
@@ -102,7 +102,7 @@ function ProductGallery({images, title, category}: {images: ProductImages; title
               ) : null,
             )
           ) : (
-            <ProductImageFallback category={category} />
+            <ProductImageFallback category={category} categoryRootSlug={categoryRootSlug} />
           )}
         </div>
   );
@@ -169,7 +169,7 @@ export default async function ProductPage({ params }: PageProps<"/products/[slug
       />
 
       <div className="grid gap-8 md:grid-cols-2">
-        <ProductGallery images={images} title={product.title} category={categoryPath.at(-1)?.title} />
+        <ProductGallery images={images} title={product.title} category={categoryPath.at(-1)?.title} categoryRootSlug={categoryPath[0]?.slug} />
 
         <ProductDetails product={product} attributes={attributes} />
       </div>
