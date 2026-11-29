@@ -35,4 +35,5 @@ async function handle(req: Request) {
   return createMcpHandler(() => createCatradersServer(), { legacy: "stateless" }).fetch(req, { authInfo: auth });
 }
 
+// fallow-ignore-next-line duplicate-export-alias -- Next.js requires an export for each supported HTTP method.
 export { handle as DELETE, handle as GET, handle as POST };
