@@ -2,7 +2,7 @@ import "server-only";
 import { createHash } from "node:crypto";
 import { PostHog } from "posthog-node";
 
-export type AuditAnalyticsEvent = {
+type AuditAnalyticsEvent = {
   correlationId: string;
   operatorEmail: string;
   action: string;
