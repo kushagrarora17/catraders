@@ -1,37 +1,82 @@
-import { createHash } from "node:crypto";
-import { createClient } from "@sanity/client";
+/**
+ * Manages the MCP operator allowlist (table mcp_operators). Run it as catraders_admin: the app role can only read.
+ *
+ *   bun run mcp:operator -- enroll <email>
+ *   bun run mcp:operator -- bind-google <email> <issuer> <subject>
+ *   bun run mcp:operator -- bind-microsoft <email> <issuer> <subject>
+ *   bun run mcp:operator -- revoke <email>
+ *   bun run mcp:operator -- restore <email>
+ *   bun run mcp:operator -- list
+ *
+ * Every change gets a new revision from a database trigger, which invalidates the operator's existing grants.
+ */
+import { asc, eq } from "drizzle-orm";
+import { drizzle } from "drizzle-orm/node-postgres";
+import { Pool } from "pg";
+import { mcpOperators } from "../src/server/db/schema";
 
+const usage = "Use enroll <email>, bind-google <email> <issuer> <subject>, bind-microsoft <email> <issuer> <subject>, revoke <email>, restore <email>, or list.";
 const [action, rawEmail, issuer, subject] = process.argv.slice(2);
-const email = rawEmail?.trim().normalize("NFKC").toLowerCase();
-const projectId = process.env.SANITY_OPERATOR_PROJECT_ID;
-const dataset = process.env.SANITY_OPERATOR_DATASET;
-const token = process.env.SANITY_OPERATOR_ADMIN_TOKEN;
-const catalogProjectId = process.env.SANITY_PROJECT_ID || "51ngrb7a";
+const connectionString = process.env.DATABASE_URL;
+if (!connectionString) throw new Error("Set DATABASE_URL to the admin (catraders_admin) connection string for this command only.");
 
-if (!action || !email || !projectId || projectId === catalogProjectId || !dataset || !token) {
-  throw new Error("Set the separate private operator project/dataset and SANITY_OPERATOR_ADMIN_TOKEN; provide an action and operator email.");
-}
-if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error("Enter a valid operator email address.");
+const pool = new Pool({ connectionString, max: 1 });
+const db = drizzle(pool);
+const target = new URL(connectionString);
+console.error(`Database: ${target.hostname}${target.pathname}`);
 
-const id = `mcpOperator.${createHash("sha256").update(email).digest("hex")}`;
-const client = createClient({ projectId, dataset, token, apiVersion: "2026-09-01", useCdn: false });
-
-if (action === "enroll-google") {
-  await client.createIfNotExists({ _id: id, _type: "mcpOperator", email, enabled: true });
-} else {
-  const current = await client.getDocument<{ _type: string; email: string }>(id);
-  if (!current || current._type !== "mcpOperator" || current.email !== email) throw new Error("The canonical operator entry does not exist; enroll the verified email first.");
-  if (action === "revoke") await client.patch(id).set({ enabled: false }).commit();
-  else if (action === "restore") await client.patch(id).set({ enabled: true }).commit();
-  else if (action === "bind-microsoft" || action === "bind-google") {
-    if (!issuer || !subject) throw new Error("Provider binding requires the verified OIDC issuer and subject.");
-    const microsoft = action === "bind-microsoft";
-    await client.patch(id).set(microsoft
-      ? { microsoftIssuer: issuer, microsoftSubject: subject }
-      : { googleIssuer: issuer, googleSubject: subject }).commit();
-  } else {
-    throw new Error("Use enroll-google, bind-google, bind-microsoft, revoke, or restore.");
-  }
+function operatorEmail() {
+  const email = rawEmail?.trim().normalize("NFKC").toLowerCase();
+  if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error("Enter a valid operator email address.");
+  return email;
 }
 
-console.log(`Updated private MCP operator entry ${id}.`);
+async function update(email: string, values: Partial<typeof mcpOperators.$inferInsert>) {
+  const rows = await db.update(mcpOperators).set(values).where(eq(mcpOperators.email, email)).returning({ revision: mcpOperators.revision });
+  if (!rows.length) throw new Error(`${email} is not enrolled; run enroll first.`);
+}
+
+function binding() {
+  if (!issuer || !subject) throw new Error("A provider binding needs the verified OIDC issuer and subject.");
+  return { issuer, subject };
+}
+
+async function list() {
+  const rows = await db.select().from(mcpOperators).orderBy(asc(mcpOperators.email));
+  console.table(rows.map((row) => ({
+    email: row.email,
+    enabled: row.enabled,
+    google: row.googleSubject ? `${row.googleIssuer} ${row.googleSubject}` : "",
+    microsoft: row.microsoftSubject ? `${row.microsoftIssuer} ${row.microsoftSubject}` : "",
+    revision: row.revision.slice(0, 8),
+    updated: row.updatedAt.toISOString(),
+  })));
+}
+
+async function enroll(email: string) {
+  const rows = await db.insert(mcpOperators).values({ email }).onConflictDoNothing().returning({ id: mcpOperators.id });
+  if (!rows.length) throw new Error(`${email} is already enrolled; use restore to re-enable it.`);
+}
+
+const changes: Record<string, (email: string) => Promise<void>> = {
+  enroll,
+  revoke: (email) => update(email, { enabled: false }),
+  restore: (email) => update(email, { enabled: true }),
+  "bind-google": (email) => update(email, { googleIssuer: binding().issuer, googleSubject: binding().subject }),
+  "bind-microsoft": (email) => update(email, { microsoftIssuer: binding().issuer, microsoftSubject: binding().subject }),
+};
+
+async function run() {
+  if (action === "list") return list();
+  const change = action ? changes[action] : undefined;
+  if (!change) throw new Error(usage);
+  const email = operatorEmail();
+  await change(email);
+  console.log(`${action}: ${email} updated. Its existing MCP grants are no longer valid.`);
+}
+
+try {
+  await run();
+} finally {
+  await pool.end();
+}

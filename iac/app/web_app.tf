@@ -23,11 +23,6 @@ locals {
     "SANITY_API_WRITE_TOKEN" => "@Microsoft.KeyVault(SecretUri=${secret.versionless_id})"
   }
 
-  operator_read_token_setting = {
-    for secret in azurerm_key_vault_secret.sanity_operator_read_token :
-    "SANITY_OPERATOR_API_READ_TOKEN" => "@Microsoft.KeyVault(SecretUri=${secret.versionless_id})"
-  }
-
   google_oauth_secret_setting = {
     for secret in azurerm_key_vault_secret.google_oauth_client_secret :
     "GOOGLE_OAUTH_CLIENT_SECRET" => "@Microsoft.KeyVault(SecretUri=${secret.versionless_id})"
@@ -75,7 +70,7 @@ resource "azurerm_linux_web_app" "main" {
     }
   }
 
-  app_settings = merge(local.sanity_write_token_setting, local.operator_read_token_setting, local.google_oauth_secret_setting, local.microsoft_oauth_secret_setting, {
+  app_settings = merge(local.sanity_write_token_setting, local.google_oauth_secret_setting, local.microsoft_oauth_secret_setting, {
     WEBSITES_PORT                       = "3000"
     WEBSITES_ENABLE_APP_SERVICE_STORAGE = "false"
     # Ask the platform to request /api/health before the container is given
@@ -87,11 +82,9 @@ resource "azurerm_linux_web_app" "main" {
     CONTENT_REVIEW_ENABLED   = tostring(var.content_review_enabled)
     CONTENT_REVIEW_QUEUE_URL = var.content_review_enabled ? "${azurerm_storage_account.content_review[0].primary_queue_endpoint}content-review" : ""
 
-    SANITY_PROJECT_ID          = var.sanity_project_id
-    SANITY_DATASET             = var.sanity_dataset
-    SANITY_OPERATOR_PROJECT_ID = var.sanity_operator_project_id
-    SANITY_OPERATOR_DATASET    = var.sanity_operator_dataset
-    SANITY_WEBHOOK_SECRET      = local.key_vault_ref.sanity_webhook_secret
+    SANITY_PROJECT_ID     = var.sanity_project_id
+    SANITY_DATASET        = var.sanity_dataset
+    SANITY_WEBHOOK_SECRET = local.key_vault_ref.sanity_webhook_secret
 
     # Least-privilege role. Migrations keep using the admin secret database-url.
     DATABASE_URL = "@Microsoft.KeyVault(SecretUri=${azurerm_key_vault.main.vault_uri}secrets/database-url-app)"
