@@ -175,7 +175,7 @@ export async function mcpRpc(request: APIRequestContext, token: string, method: 
   return JSON.parse(data || text) as { result?: Record<string, unknown>; error?: { message: string } };
 }
 
-export interface ToolResult {
+interface ToolResult {
   isError: boolean;
   text: string;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any

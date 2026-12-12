@@ -16,7 +16,7 @@ export function getEmailConfig(): EmailConfig | null {
   return { connectionString, sender, internalRecipient: process.env.QUOTE_NOTIFICATION_EMAIL || undefined };
 }
 
-export interface LeadContact {
+interface LeadContact {
   name: string;
   email: string;
   phone?: string;

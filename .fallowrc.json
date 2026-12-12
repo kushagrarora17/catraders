@@ -2,6 +2,7 @@
   "$schema": "./node_modules/fallow/schema.json",
   "workspaces": { "patterns": ["studio", "video"] },
   "entry": ["workers/content-review/index.ts"],
+  "ignoreDependencies": ["styled-components", "netlify-cli"],
   "framework": [
     {
       "name": "repository-support-scripts",
