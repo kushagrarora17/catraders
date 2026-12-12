@@ -81,12 +81,6 @@ variable "cron_secret_version" {
 
 # ── MCP server (catalog & RFQ management) ─────────────────────────────────
 
-variable "mcp_admin_password_version" {
-  description = "Legacy password secret retained for rollback to the prior app revision; new code uses Google and Microsoft OAuth."
-  type        = number
-  default     = 1
-}
-
 variable "mcp_jwt_secret_version" {
   description = "Bump to generate a new MCP token-signing secret. Signs out every MCP client."
   type        = number
