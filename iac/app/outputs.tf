@@ -82,10 +82,9 @@ output "database_url_app_secret_name" {
 output "mcp" {
   description = "Connect Claude to the MCP server and sign in with an authorized Google or Microsoft identity."
   value = {
-    url                             = "${local.site_url}/api/mcp"
-    google_sign_in_ready            = var.google_oauth_client_id != "" && var.google_oauth_client_secret_version > 0
-    microsoft_sign_in_ready         = var.microsoft_oauth_client_id != "" && var.microsoft_oauth_client_secret_version > 0
-    sanity_write_token_ready        = var.sanity_write_token_version > 0
-    legacy_password_secret_retained = azurerm_key_vault_secret.mcp_admin_password.name
+    url                      = "${local.site_url}/api/mcp"
+    google_sign_in_ready     = var.google_oauth_client_id != "" && var.google_oauth_client_secret_version > 0
+    microsoft_sign_in_ready  = var.microsoft_oauth_client_id != "" && var.microsoft_oauth_client_secret_version > 0
+    sanity_write_token_ready = var.sanity_write_token_version > 0
   }
 }

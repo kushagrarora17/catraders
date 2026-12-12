@@ -307,7 +307,7 @@ Google sign-in requires Google's signed `email_verified` claim. Gmail addresses 
    - **Claude Code:** `claude mcp add --transport http catraders https://<your-host>/api/mcp`, then `/mcp` to sign in.
    - **claude.ai / Claude Desktop:** Settings → Connectors → Add custom connector.
 
-**Locally,** configure `MCP_JWT_SECRET` and provider credentials before using MCP. Run `bun run db:migrate` (it adds the operator allowlist, OAuth state, actor grant and audit tables), enroll yourself with `bun run mcp:operator -- enroll <email>`, start `bun run dev`, and add `http://localhost:3000/api/mcp`. Keep catalog writes pointed at a scratch `SANITY_DATASET` before experimenting. The old `MCP_ADMIN_PASSWORD` secret remains attached to the Azure app only during the old-image rollback compatibility window; the new code ignores it.
+**Locally,** configure `MCP_JWT_SECRET` and provider credentials before using MCP. Run `bun run db:migrate` (it adds the operator allowlist, OAuth state, actor grant and audit tables), enroll yourself with `bun run mcp:operator -- enroll <email>`, start `bun run dev`, and add `http://localhost:3000/api/mcp`. Keep catalog writes pointed at a scratch `SANITY_DATASET` before experimenting.
 
 **Managing operators.** `bun run mcp:operator -- <command>` connects to `DATABASE_URL`, prints the host and database it uses, and needs the admin role, because `catraders_app` cannot write the table:
 

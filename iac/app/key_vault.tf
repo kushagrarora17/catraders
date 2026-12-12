@@ -80,21 +80,6 @@ resource "azurerm_key_vault_secret" "acs_connection_string" {
   depends_on = [time_sleep.key_vault_rbac]
 }
 
-# Password for the MCP server's OAuth consent screen. Read it with the command in the `mcp` output.
-ephemeral "random_password" "mcp_admin" {
-  length  = 24
-  special = false
-}
-
-resource "azurerm_key_vault_secret" "mcp_admin_password" {
-  name             = "mcp-admin-password"
-  key_vault_id     = azurerm_key_vault.main.id
-  value_wo         = ephemeral.random_password.mcp_admin.result
-  value_wo_version = var.mcp_admin_password_version
-
-  depends_on = [time_sleep.key_vault_rbac]
-}
-
 # Authenticates POST /api/cron/lead-digest. The app setting is a Key Vault
 # reference. Copy the value to the GitHub Actions repository secret CRON_SECRET
 # (see the lead_digest output); the two must match.

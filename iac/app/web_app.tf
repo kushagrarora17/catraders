@@ -12,7 +12,6 @@ locals {
     for key, secret in {
       sanity_webhook_secret = azurerm_key_vault_secret.sanity_webhook_secret
       acs_connection_string = azurerm_key_vault_secret.acs_connection_string
-      mcp_admin_password    = azurerm_key_vault_secret.mcp_admin_password
       mcp_jwt_secret        = azurerm_key_vault_secret.mcp_jwt_secret
       cron_secret           = azurerm_key_vault_secret.cron_secret
     } : key => "@Microsoft.KeyVault(SecretUri=${secret.versionless_id})"
@@ -97,8 +96,6 @@ resource "azurerm_linux_web_app" "main" {
     TURNSTILE_SECRET_KEY = "@Microsoft.KeyVault(SecretUri=${azurerm_key_vault.main.vault_uri}secrets/turnstile-secret-key)"
 
     # Individual MCP operator OAuth; provider secrets are optional Key Vault refs.
-    # Keep the legacy password reference during the image rollback compatibility window.
-    MCP_ADMIN_PASSWORD        = local.key_vault_ref.mcp_admin_password
     MCP_JWT_SECRET            = local.key_vault_ref.mcp_jwt_secret
     GOOGLE_OAUTH_CLIENT_ID    = var.google_oauth_client_id
     MICROSOFT_OAUTH_CLIENT_ID = var.microsoft_oauth_client_id
