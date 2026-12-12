@@ -43,3 +43,13 @@ instead of `*.azurewebsites.net`.
       Keep the existing honeypot as a second layer.
 - [ ] Mention reCAPTCHA in the form footer or privacy notice, as Google's terms require if the badge is hidden.
 - [ ] Consider Cloudflare Turnstile as a privacy-friendlier alternative.
+
+## MCP audit events in PostHog
+
+Each MCP audit write (`started`, then `completed` or `failed`) is mirrored server-side to PostHog as `mcp_audit_event` (`src/server/mcp/audit-analytics.ts`). PostgreSQL `mcp_audit_events` remains the system of record; PostHog is a best-effort review view and can be deleted by project admins.
+
+- Properties: `correlation_id`, `tool`, `outcome`, `targets` (identifiers only, max 50), `target_count`. No tool arguments, CSV content, customer details or emails.
+- Distinct ID: pseudonymous `operator:<sha256(lowercased email) prefix>`; person profiles are disabled. Compute the hash from a known operator email to filter in PostHog.
+- Capture is fire-and-forget (`flushAt: 1`, 3s timeout, no retries) and only enabled in production when `NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN` is set. Failures only log.
+- Dashboard (manual, in PostHog): create an Insights table/dashboard "MCP changes" on event `mcp_audit_event`, filter `outcome = completed`, breakdown by `tool`, show `correlation_id` and `targets`.
+- Production check: run one harmless write, then match its `correlation_id` in both `mcp_audit_events` and PostHog.

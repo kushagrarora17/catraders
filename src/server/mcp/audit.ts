@@ -3,6 +3,7 @@ import { createHash, randomUUID } from "node:crypto";
 import type { McpServer } from "@modelcontextprotocol/server";
 import { getDb } from "@/server/db";
 import { mcpAuditEvents } from "@/server/db/schema";
+import { captureAuditEvent } from "./audit-analytics";
 import { csvToRecords } from "./csv";
 import { fail } from "./tools/util";
 
@@ -115,14 +116,17 @@ export function auditMcpWrites(server: McpServer, dependencies: { getDb?: typeof
       } catch {
         return fail("Audit storage is unavailable; no change was made.");
       }
+      captureAuditEvent({ correlationId, operatorEmail, action, targets, outcome: "started" });
       try {
         const result = await callback(input, context);
         const failed = toolFailed(result);
         const resolved = failed ? targets : resolvedTargets(result, targets);
         await db.insert(mcpAuditEvents).values(resolved.map((target) => ({ correlationId, operatorEmail, action, target, outcome: failed ? "failed" : "completed" })));
+        captureAuditEvent({ correlationId, operatorEmail, action, targets: resolved, outcome: failed ? "failed" : "completed" });
         return result;
       } catch (error) {
         try { await db.insert(mcpAuditEvents).values(targets.map((target) => ({ correlationId, operatorEmail, action, target, outcome: "failed" }))); } catch { /* the write-ahead record remains */ }
+        captureAuditEvent({ correlationId, operatorEmail, action, targets, outcome: "failed" });
         throw error;
       }
     });

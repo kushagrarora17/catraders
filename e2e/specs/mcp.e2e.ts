@@ -223,7 +223,9 @@ test.describe("catalog writes", () => {
     expect((await tool(request, "set_visibility", { ...product, visible: false })).json).toMatchObject({ changed: true });
     expect((await tool(request, "set_visibility", { ...product, visible: false })).json).toMatchObject({ changed: false });
     expect(await mockDoc(request, "drafts.prod-prestone-coolant-4l")).toMatchObject({ title: "Prestone Coolant 50/50 4L" });
-    expect((await page.goto("/products/prestone-coolant-4l"))?.status()).toBe(404);
+    // Not page.goto: the 404 page's links prefetch `/`, and that render can cache the testimonials
+    // query while the review below is still a draft, after its tag was revalidated.
+    expect((await request.get("/products/prestone-coolant-4l")).status()).toBe(404);
 
     expect((await tool(request, "set_visibility", { ...product, visible: true })).json).toMatchObject({ changed: true });
     expect(await mockDoc(request, "prod-prestone-coolant-4l")).toMatchObject({ inStock: true });
