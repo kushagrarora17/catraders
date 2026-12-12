@@ -7,7 +7,7 @@ import { findMultiValueClashes, slugify } from "./validation";
 
 export type Category = CATEGORIES_QUERY_RESULT[number];
 export type Attribute = ATTRIBUTES_QUERY_RESULT[number];
-export type AttributeValue = Attribute["values"][number];
+type AttributeValue = Attribute["values"][number];
 
 export interface Taxonomy {
   categories: Category[];
@@ -54,7 +54,7 @@ export interface NewAttributeValue {
   slug: string;
 }
 
-export interface AttributeResolution {
+interface AttributeResolution {
   /** Attribute slug → resolved value ids (existing and to-be-created). */
   valueIds: Map<string, string[]>;
   toCreate: NewAttributeValue[];

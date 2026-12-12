@@ -5,7 +5,7 @@ import type { QuoteRequest } from "@/features/quote-cart/schema";
 import { getDb } from "@/server/db";
 import { insertQuote, type NewQuote } from "./repository";
 
-export type SubmitQuoteResult =
+type SubmitQuoteResult =
   | { ok: true; referenceNumber: string; duplicate: boolean; quote: NewQuote }
   | { ok: false; status: 400; error: "UNKNOWN_PRODUCTS"; productIds: string[] };
 

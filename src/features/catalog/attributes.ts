@@ -1,10 +1,10 @@
-export interface AttributeValueRow {
+interface AttributeValueRow {
   label: string;
   sortOrder: number | null;
   attribute: { _id: string; title: string; sortOrder: number | null } | null;
 }
 
-export interface AttributeGroup {
+interface AttributeGroup {
   attribute: string;
   values: string[];
 }

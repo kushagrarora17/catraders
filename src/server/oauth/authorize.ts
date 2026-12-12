@@ -17,9 +17,9 @@ const authorizeSchema = z.object({
   scope: z.string().max(256).optional(),
 });
 
-export type AuthorizeParams = z.infer<typeof authorizeSchema>;
+type AuthorizeParams = z.infer<typeof authorizeSchema>;
 
-export type AuthorizeValidation =
+type AuthorizeValidation =
   | { ok: true; params: AuthorizeParams; clientName: string; resource: string }
   | { ok: false; message: string };
 

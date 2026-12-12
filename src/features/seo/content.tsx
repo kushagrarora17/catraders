@@ -10,7 +10,7 @@ import {
 } from "@/features/site/contact";
 import { getSiteUrl } from "@/features/site/url";
 
-export type EditorialContent = NonNullable<
+type EditorialContent = NonNullable<
   NonNullable<SEO_CITY_QUERY_RESULT>["content"]
 >;
 

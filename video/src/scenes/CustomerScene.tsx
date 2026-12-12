@@ -25,6 +25,7 @@ type Props = {
   readonly style?: React.CSSProperties;
 };
 
+// fallow-ignore-next-line code-duplication -- shared scene preamble; each scene keeps its own editable Remotion markup.
 const CustomerSceneInner: React.FC<Props> = ({ headline, style }) => {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();

@@ -137,7 +137,7 @@ export function buildDigestEmail(
   };
 }
 
-export type DigestResult =
+type DigestResult =
   | { ok: true; status: 200; sent: true; leadCount: number; since: string; until: string }
   | { ok: true; status: 200; sent: false; reason: "already_running" }
   | { ok: false; status: 502 | 503; message: string };

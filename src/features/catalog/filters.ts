@@ -2,7 +2,7 @@
 // attribute slug as the query-string key: ?viscosity=5w-30&viscosity=0w-20&pack-size=4-l
 // Values of one attribute are OR-ed; different attributes are AND-ed.
 
-export type SearchParams = Record<string, string | string[] | undefined>;
+type SearchParams = Record<string, string | string[] | undefined>;
 
 export interface CatalogFilters {
   q: string | null;

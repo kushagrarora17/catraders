@@ -161,6 +161,7 @@ const Conversation = () => {
   );
 };
 
+// fallow-ignore-next-line code-duplication -- shared scene preamble; each scene keeps its own editable Remotion markup.
 const McpSceneInner: React.FC<Props> = ({ headline, style }) => {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();

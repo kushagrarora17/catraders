@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 
 const key = () => randomUUID().replaceAll("-", "").slice(0, 12);
 
-export interface TextBlock {
+interface TextBlock {
   _type: "block";
   _key: string;
   style: "normal";

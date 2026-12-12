@@ -20,7 +20,7 @@ const buttonStyles = cva(
   },
 );
 
-export type ButtonVariantProps = VariantProps<typeof buttonStyles>;
+type ButtonVariantProps = VariantProps<typeof buttonStyles>;
 
 /** Button classes for any element (e.g. `<Link className={buttonVariants()}>`); `className` wins conflicts. */
 export function buttonVariants({ className, ...variants }: ButtonVariantProps & { className?: string } = {}) {
