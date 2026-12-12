@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import {
+  boolean,
   check,
   index,
   integer,
@@ -8,6 +9,7 @@ import {
   pgTable,
   text,
   timestamp,
+  uniqueIndex,
   uuid,
   varchar,
 } from "drizzle-orm/pg-core";
@@ -142,6 +144,29 @@ export const oauthRefreshTokens = pgTable("oauth_refresh_tokens", {
   tokenHash: varchar("token_hash", { length: 64 }).primaryKey(),
   ...oauthGrantColumns(),
 });
+
+/**
+ * MCP operator allowlist. Maintainers edit it with `bun run mcp:operator`; the app role can only read it.
+ * A trigger replaces `revision` on every update, which invalidates every grant issued for the old value.
+ */
+export const mcpOperators = pgTable("mcp_operators", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  /** Normalized (trimmed, NFKC, lowercase) address. */
+  email: varchar("email", { length: 320 }).notNull().unique(),
+  enabled: boolean("enabled").notNull().default(true),
+  googleIssuer: varchar("google_issuer", { length: 255 }),
+  googleSubject: varchar("google_subject", { length: 255 }),
+  microsoftIssuer: varchar("microsoft_issuer", { length: 255 }),
+  microsoftSubject: varchar("microsoft_subject", { length: 255 }),
+  revision: uuid("revision").notNull().defaultRandom(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [
+  uniqueIndex("uq_mcp_operators_microsoft_identity").on(table.microsoftIssuer, table.microsoftSubject),
+  check("mcp_operators_email_normalized", sql`${table.email} = lower(btrim(${table.email}))`),
+  check("mcp_operators_google_binding", sql`(${table.googleIssuer} IS NULL) = (${table.googleSubject} IS NULL)`),
+  check("mcp_operators_microsoft_binding", sql`(${table.microsoftIssuer} IS NULL) = (${table.microsoftSubject} IS NULL)`),
+]);
 
 /** Write-ahead audit records for administrative MCP tool calls. */
 export const mcpAuditEvents = pgTable("mcp_audit_events", {

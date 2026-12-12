@@ -124,17 +124,6 @@ resource "azurerm_key_vault_secret" "sanity_write_token" {
   depends_on = [time_sleep.key_vault_rbac]
 }
 
-resource "azurerm_key_vault_secret" "sanity_operator_read_token" {
-  count = var.sanity_operator_api_read_token_version > 0 ? 1 : 0
-
-  name             = "sanity-operator-read-token"
-  key_vault_id     = azurerm_key_vault.main.id
-  value_wo         = var.sanity_operator_api_read_token
-  value_wo_version = var.sanity_operator_api_read_token_version
-
-  depends_on = [time_sleep.key_vault_rbac]
-}
-
 resource "azurerm_key_vault_secret" "google_oauth_client_secret" {
   count = var.google_oauth_client_secret_version > 0 ? 1 : 0
 

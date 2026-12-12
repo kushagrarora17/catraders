@@ -69,6 +69,7 @@ BEGIN
     'oauth_refresh_tokens'
     , 'oauth_login_states'
     , 'mcp_audit_events'
+    , 'mcp_operators'
   ]) AS name
   WHERE NOT EXISTS (
     SELECT 1
@@ -119,7 +120,8 @@ REVOKE ALL ON TABLE
   public.oauth_codes,
   public.oauth_refresh_tokens,
   public.oauth_login_states,
-  public.mcp_audit_events
+  public.mcp_audit_events,
+  public.mcp_operators
 FROM catraders_app;
 
 GRANT SELECT, INSERT, UPDATE ON TABLE
@@ -134,6 +136,8 @@ TO catraders_app;
 GRANT SELECT, INSERT, DELETE ON TABLE public.oauth_login_states TO catraders_app;
 GRANT SELECT, INSERT ON TABLE public.mcp_audit_events TO catraders_app;
 REVOKE UPDATE, DELETE, TRUNCATE ON TABLE public.mcp_audit_events FROM catraders_app;
+-- Read-only: maintainers change the operator allowlist with bun run mcp:operator as catraders_admin.
+GRANT SELECT ON TABLE public.mcp_operators TO catraders_app;
 
 -- DELETE only where src/server/oauth/repository.ts removes rows.
 GRANT DELETE ON TABLE public.oauth_codes, public.oauth_refresh_tokens TO catraders_app;

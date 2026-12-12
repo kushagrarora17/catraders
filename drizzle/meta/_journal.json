@@ -50,6 +50,13 @@
       "when": 1794229700000,
       "tag": "0006_mcp_operator_auth",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1797067230469,
+      "tag": "0007_mcp_operators",
+      "breakpoints": true
     }
   ]
 }

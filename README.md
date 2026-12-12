@@ -140,9 +140,6 @@ The web app reads Sanity on the server only, so no CORS origin is needed for it.
 | `CRON_SECRET` | prod | Authenticates `POST /api/cron/lead-digest` (`x-cron-secret`). Terraform stores it in Key Vault as `cron-secret` and sets this app setting to that reference. The GitHub Actions repository secret `CRON_SECRET` must be the same value |
 | `SITE_URL` | prod | Public URL for canonical links, Open Graph, `sitemap.xml` and `robots.txt`. Defaults to `http://localhost:3000` |
 | `MCP_JWT_SECRET` | for MCP | At least 32 characters; signs MCP access tokens |
-| `SANITY_OPERATOR_PROJECT_ID` | for MCP | A separate Sanity project for the private operator list; must differ from `SANITY_PROJECT_ID` |
-| `SANITY_OPERATOR_DATASET` | for MCP | Private dataset in the operator project |
-| `SANITY_OPERATOR_API_READ_TOKEN` | for MCP | Read-only token scoped to the operator project; app fails closed without it |
 | `GOOGLE_OAUTH_CLIENT_ID` / `GOOGLE_OAUTH_CLIENT_SECRET` | for MCP | Google OAuth web app credentials |
 | `MICROSOFT_OAUTH_CLIENT_ID` / `MICROSOFT_OAUTH_CLIENT_SECRET` | for MCP | Microsoft identity platform credentials |
 | `SANITY_API_WRITE_TOKEN` | for MCP | Sanity **Editor** token; the MCP catalog and review tools fail without it |
@@ -295,26 +292,42 @@ DATABASE_URL="$(terraform -chdir=iac/app output -raw database_url_command | sh)"
 - **Studio rules are re-checked server-side** (category levels and parents, one value per single-valued attribute, reserved attribute slugs, unique SKUs and slugs) because API writes bypass Studio validation.
 - `update_request_status` only records the status; it does not email the customer.
 
-**Sign-in.** The server remains its own OAuth 2.1 authorization server (dynamic client registration, PKCE S256, 1-hour access tokens, rotating 30-day refresh tokens). Each client authorization now requires an explicit same-origin submission from the consent page followed by Google or Microsoft OpenID Connect sign-in. Provider credentials are never sent to the MCP client. Every issued code and token carries the operator email and the Sanity document revision; the app checks the private allowlist on code exchange, refresh and every MCP request. Editing, revoking or restoring an operator changes Sanity's `_rev`, so existing access and refresh grants stay revoked after restoration. Discovery documents are at `/.well-known/oauth-authorization-server` and `/.well-known/oauth-protected-resource/api/mcp`. Tokens remain bound to `${SITE_URL}/api/mcp`. Login starts are rate-limited per IP in process memory.
+**Sign-in.** The server remains its own OAuth 2.1 authorization server (dynamic client registration, PKCE S256, 1-hour access tokens, rotating 30-day refresh tokens). Each client authorization now requires an explicit same-origin submission from the consent page followed by Google or Microsoft OpenID Connect sign-in. Provider credentials are never sent to the MCP client. Every issued code and token carries the operator email and the allowlist entry's revision; the app checks the allowlist on code exchange, refresh and every MCP request. A database trigger gives an entry a new revision on every edit, so after a revoke, a restore or a binding change, existing access and refresh grants stay invalid and the operator signs in again. If the allowlist cannot be read, sign-in fails, code exchange and refresh return `503`, and MCP requests return `401`. Discovery documents are at `/.well-known/oauth-authorization-server` and `/.well-known/oauth-protected-resource/api/mcp`. Tokens remain bound to `${SITE_URL}/api/mcp`. Login starts are rate-limited per IP in process memory.
 
-**Operator identity rules.** The operator allowlist is in a separate Sanity project with a private dataset and its own read-only runtime token. The catalog project's Editor token cannot read or change it. The operator-only Studio uses `studio/operators/sanity.config.ts`, has no create-document option, and is deployed separately from the public catalog Studio. New canonical records are created with `bun run mcp:operator -- enroll-google <verified-email>` using an operator-project admin token held only by the maintainer. Revocation and restoration use `revoke` and `restore`; each edit changes `_rev` and invalidates all existing grants. Never put operator records in the production catalog dataset.
+**Operator identity rules.** The operator allowlist is the `mcp_operators` table in the app's PostgreSQL database. The web app's `catraders_app` role can only read it. Maintainers change it with `bun run mcp:operator` as `catraders_admin` (see *Managing operators* below). Nothing about MCP access is stored in Sanity.
 
-Google sign-in requires Google's signed `email_verified` claim. Gmail addresses can be enrolled by their verified email; Google Workspace addresses also require a matching verified `hd` domain. Other Google addresses must have their Google issuer and subject pinned in the private record. Microsoft email and `preferred_username` claims are not used as proof: a maintainer first verifies the operator's mailbox out of band, then enrolls the exact issuer and subject shown by the sign-in callback with `bun run mcp:operator -- bind-microsoft <verified-email> <issuer> <subject>`. The callback returns only those enrollment identifiers, never provider tokens, email claims or allowlist contents. Allowlist changes must be made in the separate operator project; every document update invalidates previous grants.
+Google sign-in requires Google's signed `email_verified` claim. Gmail addresses can be enrolled by their verified email; Google Workspace addresses also require a matching verified `hd` domain. Other Google addresses must have their Google issuer and subject pinned with `bind-google`. Microsoft email and `preferred_username` claims are not used as proof: a maintainer first verifies the operator's mailbox out of band, then enrolls the exact issuer and subject shown by the sign-in callback with `bun run mcp:operator -- bind-microsoft <verified-email> <issuer> <subject>`. The callback returns only those enrollment identifiers, never provider tokens, email claims or allowlist contents.
 
 **Connecting**
 
 1. Register one Google OAuth web application and one Microsoft identity platform application. For Microsoft, choose the Web platform and [accounts in any organizational directory and personal Microsoft accounts](https://learn.microsoft.com/en-us/entra/identity-platform/supported-accounts-validation) (`signInAudience=AzureADandPersonalMicrosoftAccount`) so personal accounts work with the configured common endpoint. Add these exact redirect URLs: `https://<your-host>/oauth/callback/google` and `https://<your-host>/oauth/callback/microsoft`. No provider registrations or credentials are included in this repository.
-2. Create a separate Sanity project for operator access, create a **private** dataset (default name `mcp-operators`), and create its isolated operator Studio using `studio/netlify-operators.toml` with `SANITY_STUDIO_OPERATOR_PROJECT_ID` and `SANITY_STUDIO_OPERATOR_DATASET` set for the new project. Grant only trusted maintainers access to that project. Keep its project ID and dataset separate from the public catalog project.
-3. Create a read-only Sanity token for the operator project. Configure Terraform with `sanity_operator_project_id`, `sanity_operator_dataset`, and `sanity_operator_api_read_token_version = 1`; pass `TF_VAR_sanity_operator_api_read_token` ephemerally for every later plan/apply while the version is nonzero. Configure each OAuth client ID and its client secret version; pass each secret via `TF_VAR_google_oauth_client_secret` and `TF_VAR_microsoft_oauth_client_secret` for every later plan/apply. Terraform writes secrets to Key Vault using write-only values and does not store them in state. Keep the existing catalog Editor token separate and provision it as before.
-4. Enroll the initial verified Gmail account in the private project with `bun run mcp:operator -- enroll-google <verified-email>`; set `SANITY_OPERATOR_PROJECT_ID`, `SANITY_OPERATOR_DATASET`, and `SANITY_OPERATOR_ADMIN_TOKEN` only in the maintainer's shell. The token is a privileged operator-project credential and is never configured on the web app.
-5. Build and deploy the operator Studio as a separate access-controlled site using `studio/netlify-operators.toml`. Do not add the operator schema to the public catalog Studio.
-6. Connect Claude using the URL shown by `terraform -chdir=iac/app output -json mcp`:
+2. Configure each OAuth client ID and its client secret version in Terraform; pass each secret via `TF_VAR_google_oauth_client_secret` and `TF_VAR_microsoft_oauth_client_secret` for every later plan/apply. Terraform writes secrets to Key Vault using write-only values and does not store them in state. Keep the catalog Editor token separate and provision it as before.
+3. Enroll the first verified operator: `bun run mcp:operator -- enroll <verified-email>` (see below).
+4. Connect Claude using the URL shown by `terraform -chdir=iac/app output -json mcp`:
    - **Claude Code:** `claude mcp add --transport http catraders https://<your-host>/api/mcp`, then `/mcp` to sign in.
    - **claude.ai / Claude Desktop:** Settings → Connectors → Add custom connector.
 
-**Locally,** configure `MCP_JWT_SECRET`, a separate private operator project/dataset and read-only token, and provider credentials before using MCP. Run `bun run db:migrate` (it adds OAuth state, actor grant and audit tables), start `bun run dev`, and add `http://localhost:3000/api/mcp`. Keep catalog writes pointed at a scratch `SANITY_DATASET` before experimenting.
+**Locally,** configure `MCP_JWT_SECRET` and provider credentials before using MCP. Run `bun run db:migrate` (it adds the operator allowlist, OAuth state, actor grant and audit tables), enroll yourself with `bun run mcp:operator -- enroll <email>`, start `bun run dev`, and add `http://localhost:3000/api/mcp`. Keep catalog writes pointed at a scratch `SANITY_DATASET` before experimenting.
 
-For local provider registrations, use `http://localhost:3000/oauth/callback/google` and `http://localhost:3000/oauth/callback/microsoft` as redirect URLs. A Microsoft enrollment response exposes the verified issuer and subject for that sign-in only; a maintainer must verify mailbox ownership out of band before binding them. If an operator changes or restores a Sanity entry, they must sign in again because the document revision invalidates every earlier grant. Keep the operator Studio and its privileged admin token restricted to trusted maintainers; never use the public production Sanity dataset for operator records.
+**Managing operators.** `bun run mcp:operator -- <command>` connects to `DATABASE_URL`, prints the host and database it uses, and needs the admin role, because `catraders_app` cannot write the table:
+
+| Command | Effect |
+| --- | --- |
+| `enroll <email>` | Adds an enabled entry. Gmail addresses, and Google Workspace addresses with a matching verified `hd`, can sign in with Google straight away. |
+| `bind-google <email> <issuer> <subject>` | Pins a Google identity, required for other Google addresses. |
+| `bind-microsoft <email> <issuer> <subject>` | Binds the Microsoft identity shown by the enrollment `403`, after you have verified the mailbox out of band. |
+| `revoke <email>` / `restore <email>` | Disables or re-enables the entry. Grants issued before either stay invalid. |
+| `list` | Shows every entry, its bindings and the start of its revision. |
+
+Against production, run it from an IP in `postgres_allowed_ip_ranges` and pass the admin URL for that one command, so it is never written to a file or your shell profile:
+
+```bash
+DATABASE_URL="$(terraform -chdir=iac/app output -raw database_url_command | sh)" bun run mcp:operator -- list
+```
+
+**Moving the allowlist from Sanity (one-time cutover).** Before this change is deployed, apply its migration by hand (`DATABASE_URL="$(terraform -chdir=iac/app output -raw database_url_command | sh)" bun run db:migrate` from this branch; the running release ignores the new table). Then re-create each entry of the old operator Sanity dataset with `enroll`, `bind-google` and `bind-microsoft`, `revoke` entries that were disabled, and check the result with `list`. The deploy then finds the migration applied and switches the app to the table. Revisions in existing codes and tokens are Sanity `_rev` values, so every MCP client must sign in once more after the cutover. Once production sign-in works, delete the operator Sanity dataset and project, drop `sanity_operator_*` from your Terraform variables, and apply: that removes the `SANITY_OPERATOR_*` app settings and the `sanity-operator-read-token` Key Vault secret.
+
+For local provider registrations, use `http://localhost:3000/oauth/callback/google` and `http://localhost:3000/oauth/callback/microsoft` as redirect URLs. A Microsoft enrollment response exposes the verified issuer and subject for that sign-in only; a maintainer must verify mailbox ownership out of band before binding them.
 
 ## Known limitations / next steps
 
@@ -323,7 +336,7 @@ For local provider registrations, use `http://localhost:3000/oauth/callback/goog
 - Reference numbers use 90,000 random values per year, and the insert retries on a collision. Widen the format if volume grows.
 - RFQ status is changed through the MCP server (`update_request_status`); there is no web admin UI for it.
 - OAuth sign-in rate limits are in memory; use a shared store before scaling out.
-- Operator allowlist deployment and OAuth provider registration require explicit maintainer setup; they are not performed by this code change.
+- Operator enrollment and OAuth provider registration require explicit maintainer setup; they are not performed by this code change.
 - MCP client registration uses dynamic client registration only (no Client ID Metadata Documents yet).
 
 

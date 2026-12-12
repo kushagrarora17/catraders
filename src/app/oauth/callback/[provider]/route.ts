@@ -114,7 +114,7 @@ async function verifyMicrosoft(idToken: string, state: LoginState) {
   if (!validMicrosoftClaims(payload, state)) return null;
   if (!microsoftIssuerMatches(payload.iss, payload.tid)) return null;
   // Microsoft email and preferred_username claims do not prove mailbox ownership. An owner
-  // manually verifies this email and binds this exact issuer+subject in the private Sanity list.
+  // manually verifies this email and binds this exact issuer+subject in the operator allowlist.
   return {
     issuer: payload.iss,
     subject: payload.sub,
@@ -164,7 +164,7 @@ async function authorizeOperator(operator: Operator, authorization: Record<strin
     codeChallenge: validation.params.code_challenge,
     resource: validation.resource,
     operatorEmail: operator.email,
-    operatorRevision: operator._rev,
+    operatorRevision: operator.revision,
   });
   const redirect = new URL(validation.params.redirect_uri);
   redirect.searchParams.set("code", authorizationCode);
