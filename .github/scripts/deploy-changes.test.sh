@@ -82,7 +82,13 @@ check studio true; check automotive true
 export FILES=studio/scripts/seed.ts
 check studio false; check automotive false
 export FILES=drizzle/0001.sql
-check automotive true
+check automotive true; check migrations true
+export FILES=scripts/migrate.ts
+check automotive true; check migrations true
+export FILES=src/server/db/schema.ts
+check automotive true; check migrations false
+export FILES=.github/scripts/production-component.sh
+check automotive true; check migrations false; check studio false
 export FILES=workers/content-review/index.ts
 check automotive true; check studio false
 # Full deployment-range file lists include previously unshipped changes and
@@ -92,11 +98,14 @@ check automotive true
 export FILES=$'studio/old.tsx\nsrc/new.tsx'
 check automotive true; check studio true
 export FILES=''
-check automotive false; check studio false
+check automotive false; check studio false; check migrations false
 CI_BASELINE=true EXPECTED_BASELINE=cccccccccccccccccccccccccccccccccccccccc check automotive false
 CI_BASELINE=true EXPECTED_BASELINE=cccccccccccccccccccccccccccccccccccccccc check studio false
 LARGE_RESPONSE=true check automotive false
 NO_BASELINE=true check studio true
+NO_BASELINE=true check migrations true
+REWRITTEN=true check migrations true
+EVENT_NAME=workflow_dispatch check migrations true
 REWRITTEN=true check automotive true
 EVENT_NAME=workflow_dispatch check studio true
 for mode in API_FAIL DIFF_FAIL; do

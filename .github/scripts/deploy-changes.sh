@@ -7,7 +7,7 @@ set -euo pipefail
 : "${GH_TOKEN:?}"
 
 case "$DEPLOY_TARGET" in
-  automotive) workflow=azure-deploy.yml; job=build-and-deploy; ci_job='deploy-azure / build-and-deploy' ;;
+  automotive | migrations) workflow=azure-deploy.yml; job=build-and-deploy; ci_job='deploy-azure / build-and-deploy' ;;
   studio) workflow=studio-deploy.yml; job=deploy; ci_job='deploy-studio / deploy' ;;
   *) echo "Unknown deployment target" >&2; exit 1 ;;
 esac
@@ -58,11 +58,16 @@ while IFS= read -r -d '' path; do
       studio/scripts/*) continue ;;
       studio/*|.github/workflows/studio-deploy.yml) changed=true; break ;;
     esac
+  elif [ "$DEPLOY_TARGET" = migrations ]; then
+    case "$path" in
+      drizzle/*|scripts/migrate.ts|.github/workflows/azure-deploy.yml) changed=true; break ;;
+    esac
   else
     case "$path" in
       src/*|public/*|docker/*|drizzle/*|db/*|workers/*|iac/app/*|scripts/migrate.ts|\
       package.json|bun.lock|bunfig.toml|.dockerignore|tsconfig.json|next.config.*|postcss.config.*|\
-      .github/workflows/azure-deploy.yml|.github/scripts/warmup-site.sh)
+      .github/workflows/azure-deploy.yml|.github/scripts/warmup-site.sh|\
+      .github/scripts/production-component.sh)
         changed=true; break ;;
     esac
   fi

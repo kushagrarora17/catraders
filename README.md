@@ -258,14 +258,16 @@ GitHub Actions:
 - **`.github/workflows/lead-digest.yml`** runs daily at 12:30 UTC (07:30 America/Toronto in EST, 08:30 in EDT) and on demand. It POSTs to `SITE_URL` (or `https://<AZURE_WEBAPP_NAME>.azurewebsites.net`) `/api/cron/lead-digest` with the `CRON_SECRET` repository secret. The job is skipped until `SITE_URL` or `AZURE_WEBAPP_NAME` is set, and it fails if `CRON_SECRET` is missing.
 - **`.github/workflows/metrics-snapshot.yml`** runs hourly and on demand. It calls `/api/cron/metrics-snapshot` and sends hourly Azure metrics to PostHog with the production OIDC identity. It needs `CRON_SECRET`, `AZURE_RESOURCE_GROUP` and `NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN`. See [docs/metrics.md](docs/metrics.md).
 
-**Database migrations** run automatically on every deploy, after the image is built and before it is released:
+**Database migrations** run automatically after the image is built and before it is released. An automatic deploy skips steps 1 to 3 when nothing under `drizzle/`, `scripts/migrate.ts` or the deploy workflow changed since the last successful deploy. A manual run always performs them:
 
 1. The workflow reads the admin `DATABASE_URL` from Key Vault secret `database-url` (the deploy identity can read only that secret, not `database-url-app`) and opens a temporary Postgres firewall rule for the runner's IP.
 2. `bun run db:migrate` applies pending migrations from `drizzle/`. It retries the first connection for up to five minutes while Azure applies the rule.
-3. The rule is removed again, even if the migration failed or the run was cancelled. A rule left behind by a hard-killed run is swept at the start of the next one.
+3. The rule is removed again, even if the migration failed or the run was cancelled. A rule left behind by a hard-killed run is swept by the next deploy, even one that skips migrations.
 4. Only if all of that succeeded does the deploy step run. A failed migration leaves the running site untouched.
 
-After the image is deployed, the workflow requests `https://caelitelube.com/` (`/api/health`, the homepage, `/products`, one category page, and one product page from the sitemap) until each returns 200 in under 3 seconds. A page that stays slower than that does not fail the deploy; a page that never returns 200 does. Always On, the health check path, and `WEBSITE_WARMUP_PATH` are set in Terraform, which is applied by hand, not by CI.
+After the image is deployed, the workflow waits until `/api/health` reports the commit it deployed, and fails if that never happens. It then requests `https://caelitelube.com/` (`/api/health`, the homepage, `/products`, one category page, and one product page from the sitemap) until each returns 200 in under 3 seconds. A page that stays slower than that does not fail the deploy; a page that never returns 200 does. Always On, the health check path, and `WEBSITE_WARMUP_PATH` are set in Terraform, which is applied by hand, not by CI.
+
+If the content review worker fails its check, the website stays deployed and its delivery record stays usable for rollback, but the run fails in `worker-result` and the next merge deploys again. Run the deploy workflow by hand to retry sooner.
 
 Rules for writing migrations: they are forward-only and there is no automatic rollback. The previous release keeps serving until the deploy step finishes, so make each migration compatible with the code that is still running (add columns and tables first, remove or rename in a later release). Create them with `bun run db:generate` and commit the result; CI fails if `schema.ts` changed without one. Never edit a migration that has already been applied.
 
