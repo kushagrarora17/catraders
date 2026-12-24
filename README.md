@@ -245,7 +245,7 @@ GitHub Actions:
 
   PRs start as drafts and are merged manually after checks, review, and explicit owner approval. Auto-merge is disabled for owner and dependency PRs. A merge to `main` starts CI, which calls this reusable workflow after its checks pass and deploys the same validated SHA. If `main` has moved on by the time deploy starts, the older SHA is skipped.
 
-  **Run workflow** on the deploy workflow redeploys the tip of `main` by hand.
+  **Run workflow** on the deploy workflow redeploys the tip of `main` by hand. To put an earlier version back, use **Roll back production** (`.github/workflows/rollback.yml`); see [the runbook](docs/lifecycle.md#roll-back-a-component). Deploys then stay stopped until the `deploy-hold` label is removed from the incident.
 
   It needs two sets of values from Terraform (see [iac/README.md](iac/README.md)):
 
@@ -368,7 +368,7 @@ The catalog Studio is served at **https://sanity.caelitelube.com**, backed by [c
 
 Netlify project ID: `b72f3765-44cb-42fe-a44c-5e91d7635b37`. Sanity project/dataset: `51ngrb7a` / `production`. The registered external Studio ID lives in `studio/sanity.cli.ts`. `studio/netlify.toml` builds only the standalone Studio and provides a non-forced SPA rewrite, so editor links survive refreshes. Local Netlify state (`.netlify/`) is ignored.
 
-`.github/workflows/studio-deploy.yml` releases the exact tested `main` SHA after **CI** succeeds. It excludes fork/PR CI events, skips obsolete commits, serializes production deploys, validates/typechecks/builds the Studio, deploys the Sanity schema, publishes `dist/`, and checks HTTPS and a direct editor route. Manual runs are restricted to `main` and require successful CI for that SHA. Keep Netlify's native Git builds disconnected to avoid publishing outside this workflow. Failed builds keep the previous site live; correct a bad published release with a new commit.
+`.github/workflows/studio-deploy.yml` releases the exact tested `main` SHA after **CI** succeeds. It excludes fork/PR CI events, skips obsolete commits, serializes production deploys, validates/typechecks/builds the Studio, deploys the Sanity schema, publishes `dist/`, and checks HTTPS and a direct editor route. Manual runs are restricted to `main` and require successful CI for that SHA. Keep Netlify's native Git builds disconnected to avoid publishing outside this workflow. Failed builds keep the previous site live; correct a bad published release with a new commit or [roll it back](docs/lifecycle.md#roll-back-a-component).
 
 GitHub configuration:
 

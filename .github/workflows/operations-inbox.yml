@@ -35,6 +35,7 @@ jobs:
               | select(.path == ".github/workflows/ci.yml"
                 or .path == ".github/workflows/azure-deploy.yml"
                 or .path == ".github/workflows/studio-deploy.yml"
+                or .path == ".github/workflows/rollback.yml"
                 or .path == ".github/workflows/postgres-firewall-drift.yml"
                 or .path == ".github/workflows/runtime-incidents.yml"
                 or .path == ".github/workflows/lead-digest.yml"

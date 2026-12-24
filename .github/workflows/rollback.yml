@@ -1,0 +1,244 @@
+name: Roll back production
+
+on:
+  workflow_dispatch:
+    inputs:
+      component:
+        description: Component to roll back
+        required: true
+        type: choice
+        options: [web, worker, studio]
+      delivery_run_id:
+        description: ID of the Actions run that delivered the version to restore
+        required: true
+        type: string
+      incident:
+        description: Number of the open incident issue
+        required: true
+        type: string
+      reason:
+        description: Why this rollback is needed (published on the public incident)
+        required: true
+        type: string
+      check_path:
+        description: Optional page of the affected capability to check afterwards, for example /contact (web and studio only)
+        required: false
+        type: string
+      reviewed_change:
+        description: Only when a previous attempt asked for it; confirms newer schema or configuration changes were reviewed
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  prepare:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+      issues: write
+    outputs:
+      sha: ${{ steps.target.outputs.sha }}
+      reference: ${{ steps.target.outputs.reference }}
+      delivery_run: ${{ steps.target.outputs.delivery_run }}
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      REPO: ${{ github.repository }}
+      COMPONENT: ${{ inputs.component }}
+      INCIDENT: ${{ inputs.incident }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Check the inputs
+        env:
+          REASON: ${{ inputs.reason }}
+          CHECK_PATH: ${{ inputs.check_path }}
+        run: |
+          set -euo pipefail
+          [[ "$INCIDENT" =~ ^[0-9]+$ ]] || { echo "::error::The incident must be an issue number"; exit 1; }
+          [[ "$REASON" =~ [^[:space:]] ]] || { echo "::error::Give a reason"; exit 1; }
+          path_pattern='^/([A-Za-z0-9_-][A-Za-z0-9/_.?=&%-]*)?$'
+          [[ -z "$CHECK_PATH" || "$CHECK_PATH" =~ $path_pattern ]] ||
+            { echo "::error::check_path must be a path such as /contact"; exit 1; }
+          [[ -z "$CHECK_PATH" || "$COMPONENT" != worker ]] || { echo "::error::The worker has no pages; leave check_path empty"; exit 1; }
+          open=$(gh api "repos/$REPO/issues/$INCIDENT" --jq '.state == "open" and .pull_request == null')
+          [ "$open" = true ] ||
+            { echo "::error::#$INCIDENT is not an open issue"; exit 1; }
+
+      - name: Resolve the target from its delivery record
+        id: target
+        env:
+          DELIVERY_RUN_ID: ${{ inputs.delivery_run_id }}
+          REVIEWED_CHANGE: ${{ inputs.reviewed_change }}
+          ACR_LOGIN_SERVER: ${{ vars.ACR_LOGIN_SERVER }}
+        run: |
+          set -euo pipefail
+          target=$(bash .github/scripts/rollback-target.sh)
+          jq -r 'to_entries[] | select(.key != "component") | "\(.key)=\(.value)"' <<< "$target" >> "$GITHUB_OUTPUT"
+          jq . <<< "$target"
+
+      - name: Hold normal deployments of this component
+        run: |
+          set -euo pipefail
+          label="deploy-hold:$COMPONENT"
+          gh label create "$label" --repo "$REPO" --force --color B60205 \
+            --description "Stops production deploys of this component until removed"
+          gh api -X POST "repos/$REPO/issues/$INCIDENT/labels" -f "labels[]=$label" > /dev/null
+
+  rollback:
+    needs: prepare
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      id-token: write
+    concurrency:
+      group: ${{ inputs.component == 'studio' && 'deploy-studio-production' || 'deploy-production' }}
+      cancel-in-progress: false
+    environment:
+      name: production
+      url: ${{ inputs.component == 'studio' && 'https://sanity.caelitelube.com' || 'https://caelitelube.com' }}
+    outputs:
+      record: ${{ steps.record.outputs.record }}
+    env:
+      COMPONENT: ${{ inputs.component }}
+      TARGET_SHA: ${{ needs.prepare.outputs.sha }}
+      TARGET_REFERENCE: ${{ needs.prepare.outputs.reference }}
+      RESOURCE_GROUP: ${{ vars.AZURE_RESOURCE_GROUP }}
+      WEBAPP_NAME: ${{ vars.AZURE_WEBAPP_NAME }}
+      REVIEW_FUNCTION_APP: ${{ vars.AZURE_REVIEW_FUNCTION_APP }}
+      NETLIFY_SITE_ID: ${{ vars.NETLIFY_STUDIO_SITE_ID }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Log in to Azure (OIDC)
+        uses: azure/login@v3
+        continue-on-error: ${{ inputs.component == 'studio' }}
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Log in to Azure Container Registry
+        if: inputs.component != 'studio'
+        run: az acr login --name "${{ vars.ACR_NAME }}"
+
+      - name: Record the live versions
+        id: before
+        env:
+          NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
+        run: |
+          set -euo pipefail
+          versions=$(bash .github/scripts/production-component.sh versions)
+          echo "versions=$versions" >> "$GITHUB_OUTPUT"
+          echo "started=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
+          jq . <<< "$versions"
+
+      - name: Check the target still exists
+        env:
+          NETLIFY_AUTH_TOKEN: ${{ inputs.component == 'studio' && secrets.NETLIFY_AUTH_TOKEN || '' }}
+        run: bash .github/scripts/production-component.sh check
+
+      - name: Switch production to the target
+        id: apply
+        env:
+          NETLIFY_AUTH_TOKEN: ${{ inputs.component == 'studio' && secrets.NETLIFY_AUTH_TOKEN || '' }}
+        run: bash .github/scripts/production-component.sh apply
+
+      - name: Verify the component
+        id: verify
+        env:
+          NETLIFY_AUTH_TOKEN: ${{ inputs.component == 'studio' && secrets.NETLIFY_AUTH_TOKEN || '' }}
+          CHECK_PATH: ${{ inputs.check_path }}
+        run: bash .github/scripts/production-component.sh verify
+
+      - name: Record rollback evidence
+        id: record
+        if: always() && steps.before.outcome == 'success'
+        env:
+          NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
+          BEFORE: ${{ steps.before.outputs.versions }}
+          STARTED: ${{ steps.before.outputs.started }}
+          APPLIED: ${{ steps.apply.outcome }}
+          VERIFIED: ${{ steps.verify.outcome }}
+          DELIVERY_RUN: ${{ needs.prepare.outputs.delivery_run }}
+          REASON: ${{ inputs.reason }}
+          CHECK_PATH: ${{ inputs.check_path }}
+          INCIDENT_URL: ${{ github.server_url }}/${{ github.repository }}/issues/${{ inputs.incident }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          after=$(bash .github/scripts/production-component.sh versions)
+          record=$(jq -cn --argjson before "$BEFORE" --argjson after "$after" \
+            --arg component "$COMPONENT" --arg sha "$TARGET_SHA" --arg reference "$TARGET_REFERENCE" \
+            --arg delivery_run "$DELIVERY_RUN" --arg actor "$GITHUB_TRIGGERING_ACTOR" --arg reason "$REASON" \
+            --arg incident "$INCIDENT_URL" --arg run "$RUN_URL" --arg started "$STARTED" \
+            --arg finished "$(date -u +%Y-%m-%dT%H:%M:%SZ)" --arg applied "$APPLIED" --arg verified "$VERIFIED" \
+            --arg check_path "$CHECK_PATH" \
+            '{type:"rollback",component:$component,sha:$sha,reference:$reference,delivery_run:$delivery_run,
+              before:$before,after:$after,actor:$actor,reason:$reason,incident:$incident,run:$run,
+              started_at:$started,finished_at:$finished,switch:$applied,
+              smoke_checks:(if $verified == "success" then "passed" elif $verified == "skipped" then "not run" else "failed" end),
+              requested_check_path:$check_path,acceptance_verification:"pending"}')
+          echo "$record" > "$RUNNER_TEMP/rollback-$COMPONENT.json"
+          echo "record=$record" >> "$GITHUB_OUTPUT"
+          {
+            echo "### Rollback of $COMPONENT"
+            echo '```json'
+            jq . <<< "$record"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v7
+        if: always() && steps.record.outcome == 'success'
+        with:
+          name: rollback-${{ inputs.component }}
+          path: ${{ runner.temp }}/rollback-${{ inputs.component }}.json
+          retention-days: 90
+
+  report:
+    needs: [prepare, rollback]
+    if: always() && needs.prepare.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      - name: Report on the incident
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          COMPONENT: ${{ inputs.component }}
+          INCIDENT: ${{ inputs.incident }}
+          RESULT: ${{ needs.rollback.result }}
+          RECORD: ${{ needs.rollback.outputs.record }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          {
+            if [ "$RESULT" = success ]; then
+              echo "**The $COMPONENT rollback succeeded and its smoke checks passed.** Check the affected capability by hand."
+            else
+              echo "**The $COMPONENT rollback did not complete ($RESULT).** Check what production is serving before trying again."
+            fi
+            echo
+            echo "Run: $RUN_URL"
+            if [ -n "$RECORD" ]; then
+              echo
+              echo '```json'
+              jq . <<< "$RECORD"
+              echo '```'
+            fi
+            echo
+            echo "Normal deployments of $COMPONENT stay stopped until the \`deploy-hold:$COMPONENT\` label is removed from this issue."
+          } > "$RUNNER_TEMP/comment.md"
+          gh issue comment "$INCIDENT" --repo "$REPO" --body-file "$RUNNER_TEMP/comment.md"
