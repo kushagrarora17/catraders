@@ -116,6 +116,7 @@ The web app reads Sanity on the server only, so no CORS origin is needed for it.
 | Script | What it does |
 | --- | --- |
 | `bun run dev` / `build` / `start` | Next.js |
+| `bun run analyze` | Production build that also writes a bundle report to `.next/diagnostics/analyze`. View it with `bunx serve .next/diagnostics/analyze` |
 | `bun run lint` / `typecheck` | ESLint / `tsc` (after `next typegen`) |
 | `bun run test` | `bun test` with `.env.local` loaded. The Postgres integration tests run when `DATABASE_URL` is set. |
 | `bun run test:e2e` | Playwright end-to-end tests (`e2e/`) against a coverage build of the app, a mock Sanity API and the Postgres in `E2E_DATABASE_URL` (default: the local `db:up` container). Fails under 85% line coverage of `src/`; report in `coverage/e2e/index.html`. First run `bunx playwright install chromium`. |
@@ -137,7 +138,7 @@ The web app reads Sanity on the server only, so no CORS origin is needed for it.
 | `QUOTE_NOTIFICATION_EMAIL` | prod | Internal inbox for new RFQs, inquiries, send-failure alerts, and the daily digest |
 | `TURNSTILE_SECRET_KEY` | prod | Server-side Cloudflare Turnstile verification; missing configuration fails closed in production. Azure references Key Vault secret `turnstile-secret-key` |
 | `TURNSTILE_SITE_KEY` | prod | Public widget key, paired with the secret; Terraform sets the production key |
-| `CRON_SECRET` | prod | Authenticates `POST /api/cron/lead-digest` (`x-cron-secret`). Terraform stores it in Key Vault as `cron-secret` and sets this app setting to that reference. The GitHub Actions repository secret `CRON_SECRET` must be the same value |
+| `CRON_SECRET` | prod | Authenticates `POST /api/cron/lead-digest` and `POST /api/cron/metrics-snapshot` (`x-cron-secret`). Terraform stores it in Key Vault as `cron-secret` and sets this app setting to that reference. The GitHub Actions repository secret `CRON_SECRET` must be the same value |
 | `SITE_URL` | prod | Public URL for canonical links, Open Graph, `sitemap.xml` and `robots.txt`. Defaults to `http://localhost:3000` |
 | `MCP_JWT_SECRET` | for MCP | At least 32 characters; signs MCP access tokens |
 | `GOOGLE_OAUTH_CLIENT_ID` / `GOOGLE_OAUTH_CLIENT_SECRET` | for MCP | Google OAuth web app credentials |
@@ -214,6 +215,7 @@ The request body is the TRD's shape without vehicle `specs`. Items are `{ produc
 - `POST /api/webhooks/sanity` triggers revalidation (see above).
 - `GET /api/health` is the liveness probe.
 - `POST /api/cron/lead-digest` emails the daily lead digest. The caller must send header `x-cron-secret` equal to `CRON_SECRET`. The summary covers RFQs and inquiries saved since the previous digest that was actually emailed, or the last 24 hours on the first run. It is sent even when the count is zero.
+- `POST /api/cron/metrics-snapshot` sends lead backlog, content review and dependency readings to PostHog, with the same header. It returns 502 if a source or the send fails. See [docs/metrics.md](docs/metrics.md).
 
 ## Deployment
 
@@ -235,6 +237,7 @@ GitHub Actions:
 
 - **`.github/workflows/ci.yml`** runs on pull requests, on pushes to `main`, and on `workflow_dispatch`:
   - lint, typecheck, migrations and tests against a Postgres service, then the build;
+  - `bun run analyze`, with client asset sizes per route in the job summary and the interactive report in the `bundle-report` artifact (unzip it and open it with `bunx serve <folder>`);
   - a check that `src/server/db/schema.ts` and the committed migrations agree, so a schema change can't merge without its migration;
   - Studio schema validation, the Studio build, and a check that the committed TypeGen output is current;
   - `terraform fmt` and `validate` for both IaC stacks.
@@ -253,6 +256,7 @@ GitHub Actions:
 
 - **`.github/workflows/postgres-firewall-drift.yml`** runs daily and on demand. It compares the web app's possible outbound IPs with the Postgres `webapp-*` firewall rules and fails if they differ. It only reads. See [iac/README.md](iac/README.md).
 - **`.github/workflows/lead-digest.yml`** runs daily at 12:30 UTC (07:30 America/Toronto in EST, 08:30 in EDT) and on demand. It POSTs to `SITE_URL` (or `https://<AZURE_WEBAPP_NAME>.azurewebsites.net`) `/api/cron/lead-digest` with the `CRON_SECRET` repository secret. The job is skipped until `SITE_URL` or `AZURE_WEBAPP_NAME` is set, and it fails if `CRON_SECRET` is missing.
+- **`.github/workflows/metrics-snapshot.yml`** runs hourly and on demand. It calls `/api/cron/metrics-snapshot` and sends hourly Azure metrics to PostHog with the production OIDC identity. It needs `CRON_SECRET`, `AZURE_RESOURCE_GROUP` and `NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN`. See [docs/metrics.md](docs/metrics.md).
 
 **Database migrations** run automatically on every deploy, after the image is built and before it is released:
 
@@ -324,8 +328,6 @@ Against production, run it from an IP in `postgres_allowed_ip_ranges` and pass t
 ```bash
 DATABASE_URL="$(terraform -chdir=iac/app output -raw database_url_command | sh)" bun run mcp:operator -- list
 ```
-
-**Moving the allowlist from Sanity (one-time cutover).** Finish these steps **before merging**, because a merge to `main` deploys automatically and an empty table locks every operator out. Apply the migration by hand (`DATABASE_URL="$(terraform -chdir=iac/app output -raw database_url_command | sh)" bun run db:migrate` from this branch; the running release ignores the new table). Then re-create each entry of the old operator Sanity dataset with `enroll`, `bind-google` and `bind-microsoft`, `revoke` entries that were disabled, and check the result with `list`. The deploy then finds the migration applied and switches the app to the table. Revisions in existing codes and tokens are Sanity `_rev` values, so every MCP client must sign in once more after the cutover. Once production sign-in works, delete the operator Sanity dataset and project, drop `sanity_operator_*` from your Terraform variables, and apply: that removes the `SANITY_OPERATOR_*` app settings and the `sanity-operator-read-token` Key Vault secret.
 
 For local provider registrations, use `http://localhost:3000/oauth/callback/google` and `http://localhost:3000/oauth/callback/microsoft` as redirect URLs. A Microsoft enrollment response exposes the verified issuer and subject for that sign-in only; a maintainer must verify mailbox ownership out of band before binding them.
 

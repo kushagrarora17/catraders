@@ -215,6 +215,18 @@ jobs:
           ORIGIN: https://caelitelube.com
         run: bash .github/scripts/warmup-site.sh
 
+      - name: Report the deployment to PostHog
+        if: vars.NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN != ''
+        continue-on-error: true
+        env:
+          RELEASE_SHA: ${{ needs.resolve-sha.outputs.sha }}
+          POSTHOG_TOKEN: ${{ vars.NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN }}
+          POSTHOG_HOST: ${{ vars.NEXT_PUBLIC_POSTHOG_HOST || 'https://m.caelitelube.com' }}
+        run: |
+          jq -n --arg token "$POSTHOG_TOKEN" --arg sha "$RELEASE_SHA" \
+            '{api_key:$token,event:"deployment_completed",distinct_id:"system:deploy",properties:{component:"web",sha:$sha,"$process_person_profile":false}}' \
+            | curl -fsS --max-time 10 -o /dev/null -H 'content-type: application/json' --data-binary @- "${POSTHOG_HOST%/}/i/v0/e/"
+
       - name: Record delivery evidence
         env:
           RELEASE_SHA: ${{ needs.resolve-sha.outputs.sha }}
