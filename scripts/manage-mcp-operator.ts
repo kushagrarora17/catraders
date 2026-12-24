@@ -20,9 +20,11 @@ const [action, rawEmail, issuer, subject] = process.argv.slice(2);
 const connectionString = process.env.DATABASE_URL;
 if (!connectionString) throw new Error("Set DATABASE_URL to the admin (catraders_admin) connection string for this command only.");
 
-const pool = new Pool({ connectionString, max: 1 });
-const db = drizzle(pool);
+// The URL parser's own error would print the password.
+if (!URL.canParse(connectionString)) throw new Error("DATABASE_URL is not a valid URL; percent-encode special characters in the password.");
 const target = new URL(connectionString);
+const pool = new Pool({ connectionString, max: 1, connectionTimeoutMillis: 10_000 });
+const db = drizzle(pool);
 console.error(`Database: ${target.hostname}${target.pathname}`);
 
 function operatorEmail() {
@@ -58,17 +60,17 @@ async function enroll(email: string) {
   if (!rows.length) throw new Error(`${email} is already enrolled; use restore to re-enable it.`);
 }
 
-const changes: Record<string, (email: string) => Promise<void>> = {
+const changes = new Map<string, (email: string) => Promise<void>>(Object.entries({
   enroll,
-  revoke: (email) => update(email, { enabled: false }),
-  restore: (email) => update(email, { enabled: true }),
-  "bind-google": (email) => update(email, { googleIssuer: binding().issuer, googleSubject: binding().subject }),
-  "bind-microsoft": (email) => update(email, { microsoftIssuer: binding().issuer, microsoftSubject: binding().subject }),
-};
+  revoke: (email: string) => update(email, { enabled: false }),
+  restore: (email: string) => update(email, { enabled: true }),
+  "bind-google": (email: string) => update(email, { googleIssuer: binding().issuer, googleSubject: binding().subject }),
+  "bind-microsoft": (email: string) => update(email, { microsoftIssuer: binding().issuer, microsoftSubject: binding().subject }),
+}));
 
 async function run() {
   if (action === "list") return list();
-  const change = action ? changes[action] : undefined;
+  const change = changes.get(action ?? "");
   if (!change) throw new Error(usage);
   const email = operatorEmail();
   await change(email);
@@ -77,6 +79,11 @@ async function run() {
 
 try {
   await run();
+} catch (error) {
+  // Drizzle wraps the database error in one that repeats the query and its parameters.
+  const reason = error instanceof Error && error.cause instanceof Error ? error.cause : error;
+  console.error(reason instanceof Error ? reason.message || String(reason) : String(reason));
+  process.exitCode = 1;
 } finally {
   await pool.end();
 }

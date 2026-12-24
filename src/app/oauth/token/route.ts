@@ -147,7 +147,12 @@ export async function POST(req: Request) {
   } catch {
     return oauthError("invalid_request", "Body must be application/x-www-form-urlencoded");
   }
-  return clientGrant(form);
+  try {
+    return await clientGrant(form);
+  } catch {
+    console.error("[oauth] Token request failed");
+    return oauthError("server_error", "Authorization is temporarily unavailable", 503);
+  }
 }
 
 export const OPTIONS = oauthPreflight;

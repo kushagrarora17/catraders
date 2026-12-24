@@ -14,7 +14,7 @@ export function getDb(): Database {
     if (!connectionString) {
       throw new Error("DATABASE_URL is not set");
     }
-    globalForDb.catradersDb = drizzle(new Pool({ connectionString, max: 10 }), { schema });
+    globalForDb.catradersDb = drizzle(new Pool({ connectionString, max: 10, connectionTimeoutMillis: 10_000 }), { schema });
   }
   return globalForDb.catradersDb;
 }
