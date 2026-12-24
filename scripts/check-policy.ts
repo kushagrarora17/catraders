@@ -150,14 +150,9 @@ function baseScope(node: ExprNode): boolean {
   return typeof node.base === "object" ? scopedInput(node.base as ExprNode) : false;
 }
 
-function privateOperatorDirectory(expr: ExprNode, label: string) {
-  return label === "src/server/oauth/operators.ts" && guarantees(expr, n => equality(n, "_type", "mcpOperator"));
-}
-
-function allowedSelector(expr: ExprNode, scoped: boolean, label: string, vertical: boolean) {
+function allowedSelector(expr: ExprNode, scoped: boolean, vertical: boolean) {
   return [
     () => vertical,
-    () => privateOperatorDirectory(expr, label),
     () => inheritedAttribute(expr, scoped),
     () => publishedCounterpart(expr, scoped),
   ].some(check => check());
@@ -166,7 +161,7 @@ function allowedSelector(expr: ExprNode, scoped: boolean, label: string, vertica
 function selectorScope(node: ExprNode, scoped: boolean, label: string) {
   if (!everythingFilter(node)) return scoped;
   const vertical = guarantees(node.expr, n => equality(n, "vertical", "automotive"));
-  if (!allowedSelector(node.expr, scoped, label, vertical)) fail(`${label}: document selector does not guarantee vertical == "automotive"`);
+  if (!allowedSelector(node.expr, scoped, vertical)) fail(`${label}: document selector does not guarantee vertical == "automotive"`);
   return scoped || vertical;
 }
 
@@ -243,7 +238,7 @@ function importTarget(specifier: string, file: string) {
 }
 
 const boundaries = [
-  { path: "src/sanity/client", allowed: ["src/features/catalog/api.ts", "src/features/landing/api.ts", "src/server/oauth/operators.ts"], message: "use the catalog/landing API instead of the read client" },
+  { path: "src/sanity/client", allowed: ["src/features/catalog/api.ts", "src/features/landing/api.ts"], message: "use the catalog/landing API instead of the read client" },
   { path: "src/features/catalog/queries", allowed: ["src/features/catalog/api.ts"], message: "use the catalog API instead of catalog queries" },
   { path: "src/sanity/write-client-core", allowed: ["src/sanity/write-client.ts"], message: "use src/sanity/write-client" },
 ];

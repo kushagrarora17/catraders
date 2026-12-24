@@ -134,15 +134,20 @@ test.describe("POST /oauth/token", () => {
   });
 
   test("keeps a valid refresh token after a temporary allowlist outage", async ({ request }) => {
-    const { clientId, refreshToken } = await getTokens(request);
-    await setOperatorLookupFailure(request, true);
+    const { clientId, accessToken, refreshToken } = await getTokens(request);
+    await setOperatorLookupFailure(true);
     try {
       const unavailable = await request.post("/oauth/token", {
         form: { grant_type: "refresh_token", client_id: clientId, refresh_token: refreshToken },
       });
       expect(unavailable.status()).toBe(503);
+      const mcp = await request.post("/api/mcp", {
+        headers: { authorization: `Bearer ${accessToken}`, accept: "application/json, text/event-stream" },
+        data: { jsonrpc: "2.0", id: 1, method: "tools/list" },
+      });
+      expect(mcp.status()).toBe(401);
     } finally {
-      await setOperatorLookupFailure(request, false);
+      await setOperatorLookupFailure(false);
     }
     const retried = await request.post("/oauth/token", {
       form: { grant_type: "refresh_token", client_id: clientId, refresh_token: refreshToken },
@@ -152,13 +157,13 @@ test.describe("POST /oauth/token", () => {
 
   test("disabling and re-enabling an operator does not revive existing grants", async ({ request }) => {
     const { clientId, accessToken, refreshToken } = await getTokens(request);
-    await setOperatorEnabled(request, false);
+    await setOperatorEnabled(false);
     const denied = await request.post("/api/mcp", {
       headers: { authorization: `Bearer ${accessToken}`, accept: "application/json, text/event-stream" },
       data: { jsonrpc: "2.0", id: 1, method: "tools/list" },
     });
     expect(denied.status()).toBe(401);
-    await setOperatorEnabled(request, true);
+    await setOperatorEnabled(true);
 
     const stillDenied = await request.post("/api/mcp", {
       headers: { authorization: `Bearer ${accessToken}`, accept: "application/json, text/event-stream" },

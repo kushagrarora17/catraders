@@ -87,22 +87,6 @@ variable "mcp_jwt_secret_version" {
   default     = 1
 }
 
-variable "sanity_operator_dataset" {
-  description = "Existing private Sanity dataset that contains only MCP operator allowlist documents."
-  type        = string
-  default     = "mcp-operators"
-}
-
-variable "sanity_operator_project_id" {
-  description = "Separate Sanity project for operator identities; never share the project-wide catalog Editor token across the allowlist boundary."
-  type        = string
-  default     = ""
-  validation {
-    condition     = var.sanity_operator_project_id == "" || var.sanity_operator_project_id != var.sanity_project_id
-    error_message = "The MCP operator allowlist project must differ from the catalog Sanity project."
-  }
-}
-
 variable "google_oauth_client_id" {
   description = "Google OAuth web application client ID; configure the app callback URL in Google Cloud Console."
   type        = string
@@ -137,19 +121,6 @@ variable "microsoft_oauth_client_secret" {
 }
 
 variable "microsoft_oauth_client_secret_version" {
-  type    = number
-  default = 0
-}
-
-variable "sanity_operator_api_read_token" {
-  description = "Viewer token scoped to the private operator dataset only. Ephemeral; never stored in Terraform state."
-  type        = string
-  default     = null
-  sensitive   = true
-  ephemeral   = true
-}
-
-variable "sanity_operator_api_read_token_version" {
   type    = number
   default = 0
 }

@@ -147,7 +147,14 @@ export async function POST(req: Request) {
   } catch {
     return oauthError("invalid_request", "Body must be application/x-www-form-urlencoded");
   }
-  return clientGrant(form);
+  try {
+    return await clientGrant(form);
+  } catch (error) {
+    // Only the code: Drizzle's message repeats query parameters such as token hashes.
+    const { code } = ((error as Error | undefined)?.cause ?? error ?? {}) as { code?: string };
+    console.error("[oauth] Token request failed", code ?? "unknown");
+    return oauthError("server_error", "Authorization is temporarily unavailable", 503);
+  }
 }
 
 export const OPTIONS = oauthPreflight;

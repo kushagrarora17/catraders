@@ -25,7 +25,6 @@ const certDir = process.env.MOCK_CERT_DIR ?? "coverage/e2e-certs";
 let docs = new Map<string, Doc>();
 let emails: unknown[] = [];
 let emailFailuresPerMessage = 0;
-let operatorLookupFailure = false;
 const emailFailureCounts = new Map<string, number>();
 let rev = 0;
 
@@ -35,7 +34,6 @@ function reset() {
   for (const doc of seedDocuments()) docs.set(doc._id, { _createdAt: now, _updatedAt: now, _rev: "seed", ...doc });
   emails = [];
   emailFailuresPerMessage = 0;
-  operatorLookupFailure = false;
   emailFailureCounts.clear();
 }
 reset();
@@ -281,13 +279,7 @@ async function setEmailFailures(req: Request) {
   return json({ perMessage: emailFailuresPerMessage });
 }
 
-async function setOperatorLookupFailure(req: Request) {
-  operatorLookupFailure = !!((await req.json()) as { enabled?: boolean }).enabled;
-  return json({ enabled: operatorLookupFailure });
-}
-
 function handleDocumentRoute(m: RegExpMatchArray) {
-  if (operatorLookupFailure && m[1] === "operators") return json({ error: "temporarily unavailable" }, 503);
   return handleDocs(m[2]);
 }
 
@@ -297,7 +289,6 @@ const literalRoutes = new Map<string, (req: Request) => Response | Promise<Respo
   ["/__emails", () => json(emails)],
   ["GET /__email-failures", () => json({ perMessage: emailFailuresPerMessage })],
   ["POST /__email-failures", setEmailFailures],
-  ["POST /__operator-lookup-failure", setOperatorLookupFailure],
   ["/__health", () => json({ ok: true })],
   ["POST /emails:send", handleEmailSend],
 ]);

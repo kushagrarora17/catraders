@@ -82,15 +82,15 @@ export async function sendWebhook(request: APIRequestContext, body: string) {
   return postRaw(request, "/api/webhooks/sanity", body, { [SIGNATURE_HEADER_NAME]: signature });
 }
 
-export async function setOperatorEnabled(request: APIRequestContext, enabled: boolean) {
-  const id = `mcpOperator.${createHash("sha256").update(MCP_TEST_OPERATOR_EMAIL).digest("hex")}`;
-  return request.post(`${MOCK_URL}/v2023-08-01/data/mutate/operators?returnIds=true`, {
-    data: { mutations: [{ patch: { id, set: { enabled } } }] },
-  });
+export async function setOperatorEnabled(enabled: boolean) {
+  await e2eDatabase.query("UPDATE mcp_operators SET enabled = $1 WHERE email = $2", [enabled, MCP_TEST_OPERATOR_EMAIL]);
 }
 
-export async function setOperatorLookupFailure(request: APIRequestContext, enabled: boolean) {
-  return request.post(`${MOCK_URL}/__operator-lookup-failure`, { data: { enabled } });
+/** Makes the allowlist unreadable (as if the database were unavailable for it) until switched back. */
+export async function setOperatorLookupFailure(enabled: boolean) {
+  await e2eDatabase.query(enabled
+    ? "ALTER TABLE mcp_operators RENAME TO mcp_operators_offline"
+    : "ALTER TABLE mcp_operators_offline RENAME TO mcp_operators");
 }
 
 /** Restores the seed content and expires the app's cached copies of it. */
@@ -134,6 +134,11 @@ export function authorizeParams(clientId: string, challenge: string, extra: Reco
   };
 }
 
+async function operatorRevision() {
+  const { rows } = await e2eDatabase.query<{ revision: string }>("SELECT revision FROM mcp_operators WHERE email = $1", [MCP_TEST_OPERATOR_EMAIL]);
+  return rows[0]?.revision ?? "missing";
+}
+
 /** Seeds a short-lived authorization code for the test operator, bypassing only third-party OIDC. */
 export async function authorizationCode(request: APIRequestContext, clientId: string, challenge: string) {
   void request;
@@ -142,7 +147,7 @@ export async function authorizationCode(request: APIRequestContext, clientId: st
   await e2eDatabase.query(
     `INSERT INTO oauth_codes (code_hash, client_id, redirect_uri, code_challenge, resource, operator_email, operator_revision, expires_at)
      VALUES ($1, $2, $3, $4, $5, $6, $7, NOW() + INTERVAL '5 minutes')`,
-    [codeHash, clientId, REDIRECT_URI, challenge, `${SITE_URL}/api/mcp`, MCP_TEST_OPERATOR_EMAIL, "seed"],
+    [codeHash, clientId, REDIRECT_URI, challenge, `${SITE_URL}/api/mcp`, MCP_TEST_OPERATOR_EMAIL, await operatorRevision()],
   );
   return code;
 }

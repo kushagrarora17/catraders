@@ -1,7 +1,6 @@
 import "server-only";
 import { getOAuthProtectedResourceMetadataUrl } from "@modelcontextprotocol/server";
 import { getSiteUrl } from "@/features/site/url";
-import { projectId as catalogProjectId } from "@/sanity/env";
 
 export const MCP_SCOPE = "mcp";
 export const ACCESS_TOKEN_TTL_SECONDS = 60 * 60;
@@ -23,11 +22,9 @@ export function getResourceMetadataUrl() {
   return getOAuthProtectedResourceMetadataUrl(getResourceUrl());
 }
 
-/** The MCP server stays off until both secrets are provisioned. */
+/** The MCP server stays off until its token-signing secret is provisioned. */
 export function isMcpConfigured() {
-  return (process.env.MCP_JWT_SECRET?.length ?? 0) >= MIN_SECRET_LENGTH &&
-    !!process.env.SANITY_OPERATOR_PROJECT_ID && process.env.SANITY_OPERATOR_PROJECT_ID !== catalogProjectId &&
-    !!process.env.SANITY_OPERATOR_DATASET && !!process.env.SANITY_OPERATOR_API_READ_TOKEN;
+  return (process.env.MCP_JWT_SECRET?.length ?? 0) >= MIN_SECRET_LENGTH;
 }
 
 export function getJwtSecret() {

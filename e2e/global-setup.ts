@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { rmSync } from "node:fs";
 import { Pool } from "pg";
 import { COVERAGE_DIR, RAW_BUILD_DIR } from "./coverage";
-import { appEnv } from "./env";
+import { appEnv, MCP_TEST_OPERATOR_EMAIL } from "./env";
 import { nextArgs, nextEnv } from "./app-server";
 
 // Runs after the mock server starts; build once, then fixtures own the app processes.
@@ -14,6 +14,11 @@ export default async function globalSetup() {
   const pool = new Pool({ connectionString: appEnv.DATABASE_URL, connectionTimeoutMillis: 5_000 });
   try {
     await pool.query("select 1 from quote_requests limit 1");
+    // The MCP specs sign in as this operator (see authorizationCode in e2e/helpers.ts).
+    await pool.query(
+      "INSERT INTO mcp_operators (email) VALUES ($1) ON CONFLICT (email) DO UPDATE SET enabled = true",
+      [MCP_TEST_OPERATOR_EMAIL],
+    );
   } catch (error) {
     throw new Error(
       `e2e needs a migrated Postgres at ${appEnv.DATABASE_URL} (set E2E_DATABASE_URL to change it). ` +
