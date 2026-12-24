@@ -40,6 +40,7 @@ jobs:
       sha: ${{ steps.pick.outputs.sha }}
       changed: ${{ steps.changes.outputs.changed }}
       held: ${{ steps.hold.outputs.held }}
+      migrate: ${{ steps.changes.outputs.migrate }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -95,11 +96,17 @@ jobs:
           changed=$(bash .github/scripts/deploy-changes.sh)
           echo "changed=$changed" >> "$GITHUB_OUTPUT"
           echo "automotive deployment needed: $changed"
+          migrate=$(DEPLOY_TARGET=migrations bash .github/scripts/deploy-changes.sh)
+          echo "migrate=$migrate" >> "$GITHUB_OUTPUT"
+          echo "database migrations needed: $migrate"
 
   build-and-deploy:
     needs: resolve-sha
     if: needs.resolve-sha.result == 'success' && needs.resolve-sha.outputs.sha != '' && needs.resolve-sha.outputs.changed == 'true' && needs.resolve-sha.outputs.held == 'false'
     runs-on: ubuntu-latest
+    timeout-minutes: 90
+    outputs:
+      worker-check: ${{ steps.worker-check.outcome }}
     permissions:
       id-token: write
       contents: read
@@ -185,10 +192,24 @@ jobs:
           held=$(bash .github/scripts/deploy-hold.sh)
           [ "$held" = false ]
 
+      - name: Remove leftover runner firewall rules
+        if: vars.AZURE_POSTGRES_SERVER != ''
+        env:
+          RESOURCE_GROUP: ${{ vars.AZURE_RESOURCE_GROUP }}
+          POSTGRES_SERVER: ${{ vars.AZURE_POSTGRES_SERVER }}
+        run: |
+          set -euo pipefail
+          rules=$(az postgres flexible-server firewall-rule list -g "$RESOURCE_GROUP" -s "$POSTGRES_SERVER" \
+            --query "[?starts_with(name, 'github-runner-')].name" -o tsv)
+          for stale in $rules; do
+            az postgres flexible-server firewall-rule delete -g "$RESOURCE_GROUP" -s "$POSTGRES_SERVER" -n "$stale" --yes
+          done
+
       # The Postgres server only accepts listed IPs, so open a rule for this runner, migrate, and
       # close it again. The rule is named per run; any left behind by a cancelled run is removed first.
       - name: Open a temporary Postgres firewall rule for this runner
         id: firewall
+        if: needs.resolve-sha.outputs.migrate != 'false'
         env:
           RESOURCE_GROUP: ${{ vars.AZURE_RESOURCE_GROUP }}
           POSTGRES_SERVER: ${{ vars.AZURE_POSTGRES_SERVER }}
@@ -204,17 +225,13 @@ jobs:
           RUNNER_IP="$(echo "$RUNNER_IP" | tr -d '[:space:]')"
           [[ "$RUNNER_IP" =~ ^[0-9]{1,3}(\.[0-9]{1,3}){3}$ ]] || { echo "::error::Could not determine the runner's IPv4 address"; exit 1; }
 
-          for stale in $(az postgres flexible-server firewall-rule list -g "$RESOURCE_GROUP" -s "$POSTGRES_SERVER" \
-              --query "[?starts_with(name, 'github-runner-')].name" -o tsv); do
-            az postgres flexible-server firewall-rule delete -g "$RESOURCE_GROUP" -s "$POSTGRES_SERVER" -n "$stale" --yes
-          done
-
           RULE="github-runner-${GITHUB_RUN_ID}"
           az postgres flexible-server firewall-rule create -g "$RESOURCE_GROUP" -s "$POSTGRES_SERVER" \
             -n "$RULE" --start-ip-address "$RUNNER_IP" --end-ip-address "$RUNNER_IP" > /dev/null
           echo "rule=$RULE" >> "$GITHUB_OUTPUT"
 
       - name: Run database migrations
+        if: needs.resolve-sha.outputs.migrate != 'false'
         timeout-minutes: 15
         env:
           KEY_VAULT_NAME: ${{ vars.AZURE_KEY_VAULT_NAME }}
@@ -255,11 +272,13 @@ jobs:
       # The new container's first real page can take about a minute. Hit the
       # public site (cache revalidated) so the next visitor does not pay that.
       # Slow 200s are a warning; a URL that never returns 200 fails the job.
-      - name: Warm the public site
-        timeout-minutes: 20
+      - name: Verify the new release and warm the public site
+        timeout-minutes: 40
         env:
-          ORIGIN: https://caelitelube.com
-        run: bash .github/scripts/warmup-site.sh
+          COMPONENT: web
+          TARGET_SHA: ${{ env.RELEASE_SHA }}
+          TARGET_REFERENCE: ${{ env.IMAGE }}
+        run: bash .github/scripts/production-component.sh verify
 
       - name: Verify the content review worker
         id: worker-check
@@ -331,3 +350,15 @@ jobs:
           name: delivery-web
           path: ${{ runner.temp }}/delivery-web.json
           retention-days: 90
+
+  worker-result:
+    needs: build-and-deploy
+    if: needs.build-and-deploy.outputs.worker-check == 'failure'
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    permissions: {}
+    steps:
+      - name: Fail because the content review worker is unhealthy
+        run: |
+          echo "::error title=Content review worker::The website was deployed, but the worker did not pass its check. See the build-and-deploy job, then re-run all jobs."
+          exit 1
