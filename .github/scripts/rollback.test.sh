@@ -1,7 +1,4 @@
 #!/usr/bin/env bash
-# Exercises rollback-target.sh and production-component.sh against a scratch repository and
-# stand-ins for GitHub, Azure, the registry, Netlify and the public sites. The stand-ins keep
-# the "live" version of each component in files, so a rollback really changes what they report.
 set -euo pipefail
 SCRIPTS=$(cd "$(dirname "$0")" && pwd)
 FIXTURE=$(mktemp -d)
@@ -84,7 +81,6 @@ MOCK
 chmod +x "$FIXTURE"/bin/*
 export PATH="$FIXTURE/bin:$PATH" GH_TOKEN=test REPO=acme/catraders ACR_LOGIN_SERVER=reg.io DELIVERY_RUN_ID=100
 
-# ── Target selection ─────────────────────────────────────────────────────
 git init -q -b main "$FIXTURE/repo"
 cd "$FIXTURE/repo"
 git config user.email test@example.com; git config user.name test; git config commit.gpgsign false
@@ -94,7 +90,7 @@ GOOD=$(git rev-parse HEAD)
 DIGEST="sha256:$(printf 'a%.0s' {1..64})"
 DEPLOY_ID=6af0a8b8f92d1ea0e51976ce
 
-evidence() { # component [jq edit of the record] [jq edit of the run] [job conclusion]
+evidence() {
   local job='deploy-azure / build-and-deploy'
   [ "$1" != studio ] || job='deploy-studio / deploy'
   jq -n --arg sha "${SHA:-$GOOD}" '{path:".github/workflows/ci.yml",head_branch:"main",event:"push",
@@ -108,13 +104,13 @@ evidence() { # component [jq edit of the record] [jq edit of the run] [job concl
   rm -f "$STATE/record.zip"
   (cd "$FIXTURE" && zip -q "$STATE/record.zip" "delivery-$1.json")
 }
-accepts() { # component reference
+accepts() {
   COMPONENT=$1 bash "$SCRIPTS/rollback-target.sh" > "$FIXTURE/out" 2> "$FIXTURE/err" || fail "$1 target refused"
   jq -e --arg reference "$2" --arg sha "$GOOD" '.reference == $reference and .sha == $sha' "$FIXTURE/out" > /dev/null ||
     fail "$1 resolved to $(cat "$FIXTURE/out")"
   PASS=$((PASS+1))
 }
-refuses() { # component message
+refuses() {
   if COMPONENT=$1 bash "$SCRIPTS/rollback-target.sh" > "$FIXTURE/out" 2> "$FIXTURE/err"; then fail "$1 accepted: expected '$2'"; fi
   grep -q "$2" "$FIXTURE/err" || fail "$1 did not say '$2'"
   PASS=$((PASS+1))
@@ -138,7 +134,6 @@ EXPIRED=true evidence web; refuses web 'no unexpired'
 DELIVERY_RUN_ID='100/../1' refuses web 'must be a number'
 SHA=$(git commit-tree -m stray "HEAD^{tree}"); evidence web; refuses web 'not in the history'; unset SHA
 
-# An additive migration needs the exact newest change confirmed; other components don't care.
 evidence web
 commit drizzle/0001.sql 'ALTER TABLE "quotes" ADD COLUMN "city" text;'
 newest=$(git rev-parse HEAD)
@@ -146,7 +141,6 @@ refuses web "reviewed_change=$newest"
 REVIEWED_CHANGE=$GOOD refuses web "reviewed_change=$newest"
 REVIEWED_CHANGE=$newest accepts web "reg.io/automotive-site@$DIGEST"
 evidence studio; accepts studio "$DEPLOY_ID"
-# A breaking migration can't be confirmed away.
 evidence web
 for sql in 'ALTER TABLE "quotes" DROP COLUMN "city";' 'ALTER TABLE "quotes" RENAME TO "rfqs";' \
   'ALTER TABLE "quotes" ALTER COLUMN "city" TYPE integer;' 'TRUNCATE "quotes";' \
@@ -159,12 +153,10 @@ done
 commit drizzle/0002.sql $'-- DROP TABLE is only mentioned\nREVOKE UPDATE, DELETE, TRUNCATE ON "quotes" FROM app;\nALTER TABLE "quotes" ADD COLUMN "n" integer DEFAULT 0 NOT NULL;'
 REVIEWED_CHANGE=$(git rev-parse HEAD) accepts web "reg.io/automotive-site@$DIGEST"
 
-# The web queues the jobs that the worker reads, so their shared format matters to both.
 commit src/server/content-review/queue.ts changed
 refuses web "reviewed_change=$(git rev-parse HEAD)"
 evidence worker; refuses worker "reviewed_change=$(git rev-parse HEAD)"
 
-# ── Rollback of each component ───────────────────────────────────────────
 export RESOURCE_GROUP=rg WEBAPP_NAME=web REVIEW_FUNCTION_APP=worker NETLIFY_SITE_ID=site NETLIFY_AUTH_TOKEN=token
 export VERIFY_ATTEMPTS=2 VERIFY_SLEEP_SECONDS=0 TARGET_SHA=$GOOD
 jq -n --arg sha "$GOOD" '{sha:$sha}' > "$FIXTURE/release.json"
@@ -175,7 +167,7 @@ bad_release() {
 }
 run() { bash "$SCRIPTS/production-component.sh" "$1" > "$FIXTURE/out" 2> "$FIXTURE/err"; }
 live() { run versions || fail versions; jq -r ".$1" "$FIXTURE/out"; }
-rolls_back() { # component reference expected-live
+rolls_back() {
   export COMPONENT=$1 TARGET_REFERENCE=$2
   bad_release
   if run verify; then fail "$1 verified before the switch"; fi
@@ -186,7 +178,7 @@ rolls_back() { # component reference expected-live
   done
   PASS=$((PASS+1))
 }
-breaks() { # step message
+breaks() {
   if run "$1"; then fail "$COMPONENT $1 passed: expected '$2'"; fi
   grep -q "$2" "$FIXTURE/err" || fail "$COMPONENT $1 did not say '$2'"
   PASS=$((PASS+1))
@@ -202,10 +194,8 @@ rolls_back web "reg.io/automotive-site@$DIGEST" "reg.io/automotive-site@$DIGEST"
 MISSING=true breaks check 'not in the registry'
 CHECK_PATH=/contact run verify || fail 'a working affected page was refused'
 CHECK_PATH=/broken breaks verify 'did not load'
-# The new container never starts and the old one keeps answering 200.
 bad_release; STUCK=true run apply || fail 'stuck apply'
 breaks verify 'never reported release'
-# Unreadable versions are recorded as unknown instead of stopping a Studio rollback.
 [ "$(AZ_FAIL=true live web)" = unknown ] || fail 'unknown version'
 
 [ "$(bash "$SCRIPTS/image-digest.sh" reg.io/site:tag)" = "sha256:$(printf 'd%.0s' {1..64})" ] || fail 'image digest'

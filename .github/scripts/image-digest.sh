@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# Print the registry digest of an image tag that was just pushed.
 set -euo pipefail
 
 image=${1:?}

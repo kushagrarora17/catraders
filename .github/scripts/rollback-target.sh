@@ -1,7 +1,4 @@
 #!/usr/bin/env bash
-# Resolve a rollback target from the delivery record of a successful production deploy, and
-# print it as JSON. Reads only; run from a full checkout of main. Exits non-zero when the
-# record can't be trusted or newer schema/configuration changes haven't been reviewed.
 set -euo pipefail
 
 : "${COMPONENT:?}"
@@ -11,7 +8,6 @@ set -euo pipefail
 
 stop() { echo "::error title=Rollback stopped::$*" >&2; exit 1; }
 
-# contract: paths whose changes can make an older version incompatible with production today.
 case "$COMPONENT" in
   web)
     workflow=azure-deploy.yml; jobs='["build-and-deploy","deploy-azure / build-and-deploy"]'
@@ -39,7 +35,6 @@ jq -e --arg repo "$REPO" --arg workflow ".github/workflows/$workflow" '
   "$work/run.json" > /dev/null || stop "Run $DELIVERY_RUN_ID is not a production delivery of $COMPONENT from main"
 sha=$(jq -r .head_sha "$work/run.json")
 
-# The other component may have failed in the same run, so check this deploy job, not the run.
 gh api "$api/runs/$DELIVERY_RUN_ID/jobs?per_page=100" > "$work/jobs.json"
 jq -e --argjson names "$jobs" 'any(.jobs[]; (.name | IN($names[])) and .conclusion == "success")' \
   "$work/jobs.json" > /dev/null || stop "The $COMPONENT deployment did not succeed in run $DELIVERY_RUN_ID"
@@ -67,10 +62,8 @@ fi
 
 git merge-base --is-ancestor "$sha" HEAD || stop "$sha is not in the history of main"
 
-# Migrations are never reversed, so the older version has to run on today's schema.
 if [ "$COMPONENT" = web ]; then
   while IFS= read -r file; do
-    # Whole statements on one line each, without comments or grants, so a clause can't hide on the next line.
     statements=$(sed -E 's/--.*$//' "$file" | tr '\n' ' ' |
       sed -E 's/\b(GRANT|REVOKE)\b[^;]*//Ig' | tr ';' '\n')
     required=$(grep -iE '\bADD +COLUMN\b.*\bNOT +NULL\b' <<< "$statements" | grep -viE '\bDEFAULT\b' || true)
@@ -83,7 +76,6 @@ fi
 
 changes=$(git diff --name-only --no-renames "$sha" HEAD -- "${contract[@]}")
 if [ -n "$changes" ]; then
-  # Naming the newest change ties the confirmation to what was reviewed.
   newest=$(git log -1 --format=%H "$sha..HEAD" -- "${contract[@]}")
   if [ "${REVIEWED_CHANGE:-}" != "$newest" ]; then
     printf 'Changed since %s:\n%s\n' "$sha" "$changes" >&2

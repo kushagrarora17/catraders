@@ -1,11 +1,4 @@
 #!/usr/bin/env bash
-# Inspect or roll back one production component. Nothing is rebuilt here.
-#   versions           print the live version of every component as JSON
-#   check              confirm the target still exists where it was published
-#   apply              switch COMPONENT to the target
-#   verify             wait until COMPONENT serves TARGET_SHA and passes its smoke checks
-# COMPONENT is web, worker or studio. TARGET_REFERENCE is an image digest reference or a
-# Netlify deploy ID, from rollback-target.sh.
 set -euo pipefail
 
 WEB_ORIGIN=https://caelitelube.com
@@ -27,7 +20,6 @@ web_image() {
   az webapp config show -g "${RESOURCE_GROUP:?}" -n "${WEBAPP_NAME:?}" --query linuxFxVersion -o tsv | sed 's/^DOCKER|//'
 }
 
-# The commit in the release.json that the deploy workflow packs into the worker.
 worker_sha() {
   local host
   host=$(az functionapp show -g "${RESOURCE_GROUP:?}" -n "${REVIEW_FUNCTION_APP:?}" \
@@ -96,7 +88,6 @@ apply() {
     worker)
       work=$(mktemp -d)
       docker pull --quiet "$TARGET_REFERENCE"
-      # The image only carries the zip; it is never run, but docker create needs a command.
       container=$(docker create "$TARGET_REFERENCE" /none)
       docker cp "$container:/deploy.zip" "$work/deploy.zip"
       [ "$(unzip -p "$work/deploy.zip" release.json | jq -r .sha)" = "$TARGET_SHA" ] ||
@@ -113,7 +104,6 @@ verify() {
   work=$(mktemp -d)
   case "$COMPONENT" in
     web)
-      # The old container keeps answering until the new one is up, so match the release first.
       wait_for web_running || fail "$WEB_ORIGIN never reported release $TARGET_SHA"
       ORIGIN=$WEB_ORIGIN bash "$(dirname "$0")/warmup-site.sh"
       check_path "$WEB_ORIGIN" "$work" ;;
@@ -132,7 +122,6 @@ verify() {
   esac
 }
 
-# Optional page for the capability the incident affected.
 check_path() {
   [ -n "${CHECK_PATH:-}" ] || return 0
   fetch "$1$CHECK_PATH" "$2/affected" || fail "$1$CHECK_PATH did not load"

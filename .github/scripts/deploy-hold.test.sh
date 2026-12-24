@@ -8,7 +8,6 @@ cat > "$FIXTURE/gh" <<'MOCK'
 #!/usr/bin/env bash
 [ "${API_FAIL:-false}" != true ] || exit 1
 case "$*" in
-  # Closed incidents must still count, so the query has to ask for every state.
   *"issues?state=all&labels=deploy-hold%3A${HELD:-none}&"*) echo 42 ;;
 esac
 MOCK

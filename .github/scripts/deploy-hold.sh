@@ -1,8 +1,4 @@
 #!/usr/bin/env bash
-# Print "true" when a rollback holds DEPLOY_TARGET (automotive or studio), else "false".
-# The rollback workflow puts a deploy-hold:<component> label on the incident before it
-# changes production. The label alone is the hold: closing the incident does not lift it.
-# An API error fails the script, so a deploy never proceeds without knowing.
 set -euo pipefail
 
 : "${DEPLOY_TARGET:?}"
@@ -10,7 +6,6 @@ set -euo pipefail
 : "${GH_TOKEN:?}"
 
 case "$DEPLOY_TARGET" in
-  # One workflow deploys both, so a hold on either stops it.
   automotive) components=(web worker) ;;
   studio) components=(studio) ;;
   *) echo "Unknown deployment target" >&2; exit 1 ;;

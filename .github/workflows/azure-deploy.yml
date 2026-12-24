@@ -4,7 +4,6 @@ name: Deploy Next.js Automotive App to Azure
 # GitHub OIDC (no stored secrets); infrastructure comes from iac/app.
 #
 # CI calls this workflow after validating the main commit. Manual dispatch remains available.
-# After a rollback (rollback.yml) nothing deploys until the hold on the incident is lifted.
 #
 # Order: build and push the image (no side effects) -> run database migrations -> deploy -> warm the public site.
 # A failed migration stops the run before the site is touched. Migrations are forward-only, so
@@ -79,7 +78,6 @@ jobs:
           echo "held=$held" >> "$GITHUB_OUTPUT"
           if [ "$held" = true ]; then
             echo '### Production deployment held after a rollback; nothing was deployed' >> "$GITHUB_STEP_SUMMARY"
-            # Someone who starts a deploy by hand expects one, so don't report success.
             [ "$AUTOMATIC" = true ] || exit 1
           fi
 
@@ -167,7 +165,6 @@ jobs:
           digest=$(bash .github/scripts/image-digest.sh "$IMAGE")
           echo "digest=$digest" >> "$GITHUB_OUTPUT"
 
-      # The registry keeps the exact package, so a rollback can redeploy it without a rebuild.
       - name: Preserve the content review worker package
         id: worker-image
         if: vars.AZURE_REVIEW_FUNCTION_APP != ''
@@ -178,7 +175,6 @@ jobs:
           digest=$(bash .github/scripts/image-digest.sh "$WORKER_IMAGE")
           echo "digest=$digest" >> "$GITHUB_OUTPUT"
 
-      # "Re-run failed jobs" reuses the first job's result, so look for a hold again here.
       - name: Check again for a rollback hold
         env:
           DEPLOY_TARGET: automotive
@@ -265,7 +261,6 @@ jobs:
           ORIGIN: https://caelitelube.com
         run: bash .github/scripts/warmup-site.sh
 
-      # Doesn't fail the deploy, but a worker that fails here can't be a rollback target.
       - name: Verify the content review worker
         id: worker-check
         if: vars.AZURE_REVIEW_FUNCTION_APP != ''

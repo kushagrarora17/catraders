@@ -1,11 +1,5 @@
 name: Roll back production
 
-# Puts an earlier, successfully delivered version of one component back into production
-# without rebuilding it. Runbook: docs/lifecycle.md, "Roll back a component".
-#
-# Order: validate the target -> label the incident so normal deploys stop -> wait for any
-# running deploy of the component -> switch -> verify -> report on the incident.
-# The hold stays until someone removes the label, whether or not the rollback worked.
 on:
   workflow_dispatch:
     inputs:
@@ -105,7 +99,6 @@ jobs:
     permissions:
       contents: read
       id-token: write
-    # The same groups as azure-deploy.yml and studio-deploy.yml, so the two never overlap.
     concurrency:
       group: ${{ inputs.component == 'studio' && 'deploy-studio-production' || 'deploy-production' }}
       cancel-in-progress: false
@@ -127,7 +120,6 @@ jobs:
         with:
           persist-credentials: false
 
-      # A Studio rollback only needs Azure to list the other versions, so it goes on without it.
       - name: Log in to Azure (OIDC)
         uses: azure/login@v3
         continue-on-error: ${{ inputs.component == 'studio' }}

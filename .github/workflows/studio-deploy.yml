@@ -70,7 +70,6 @@ jobs:
           echo "held=$held" >> "$GITHUB_OUTPUT"
           if [ "$held" = true ]; then
             echo '### Production deployment held after a rollback; nothing was deployed' >> "$GITHUB_STEP_SUMMARY"
-            # Someone who starts a deploy by hand expects one, so don't report success.
             [ "$AUTOMATIC" = true ] || exit 1
           fi
 
@@ -145,7 +144,6 @@ jobs:
             echo "publish=true" >> "$GITHUB_OUTPUT"
           fi
 
-      # "Re-run failed jobs" reuses the first job's result, so look for a hold again here.
       - name: Check again for a rollback hold
         if: steps.current.outputs.publish == 'true'
         working-directory: .
