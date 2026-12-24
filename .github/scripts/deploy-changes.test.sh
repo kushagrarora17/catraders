@@ -15,7 +15,7 @@ case "$*" in
       head -c 140000 /dev/zero | tr '\0' x
       echo '"}'
     elif [ "${CI_BASELINE:-false}" = true ]; then
-      echo '{"workflow_runs":[{"id":11,"head_sha":"cccccccccccccccccccccccccccccccccccccccc","created_at":"2026-01-02T00:00:00Z","conclusion":"'"${CI_RUN:-success}"'"}]}'
+      echo '{"workflow_runs":[{"id":11,"head_sha":"cccccccccccccccccccccccccccccccccccccccc","created_at":"2026-01-02T00:00:00Z","conclusion":'"${CI_RUN:-\"success\"}"'}]}'
     else
       echo '{"workflow_runs":[]}'
     fi ;;
@@ -26,10 +26,10 @@ case "$*" in
       echo '{"workflow_runs":[{"id":10,"head_sha":"0000000000000000000000000000000000000000","conclusion":"success"},{"id":9,"head_sha":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","conclusion":"success"}]}'
     fi ;;
   *'/runs/10/jobs?'*) : ;;
-  *'/runs/9/jobs?'*) echo success ;;
+  *'/runs/9/jobs?'*) echo '1 success' ;;
   *'/runs/11/jobs?'*)
     case "$*" in
-      *'deploy-azure / build-and-deploy'*|*'deploy-studio / deploy'*) echo "${CI_JOB-success}" ;;
+      *'deploy-azure / build-and-deploy'*|*'deploy-studio / deploy'*) printf '%s\n' "${CI_JOB-1 success}" ;;
       *) exit 1 ;;
     esac ;;
   *) exit 1 ;;
@@ -101,12 +101,19 @@ export FILES=''
 check automotive false; check studio false; check migrations false
 CI_BASELINE=true EXPECTED_BASELINE=cccccccccccccccccccccccccccccccccccccccc check automotive false
 CI_BASELINE=true EXPECTED_BASELINE=cccccccccccccccccccccccccccccccccccccccc check studio false
-CI_BASELINE=true CI_RUN=failure check automotive true
-CI_BASELINE=true CI_RUN=failure CI_JOB=failure check automotive true
-CI_BASELINE=true CI_RUN=cancelled CI_JOB=cancelled check automotive true
-CI_BASELINE=true CI_RUN=failure CI_JOB='' check automotive false
-CI_BASELINE=true CI_RUN=failure check migrations false
-CI_BASELINE=true CI_RUN=failure check studio false
+A=cccccccccccccccccccccccccccccccccccccccc
+CI_BASELINE=true CI_RUN='"failure"' check automotive true
+CI_BASELINE=true CI_RUN='"failure"' CI_JOB='1 failure' check automotive true
+CI_BASELINE=true CI_RUN='"cancelled"' CI_JOB='1 cancelled' check automotive true
+CI_BASELINE=true CI_RUN='"failure"' CI_JOB='' check automotive false
+CI_BASELINE=true CI_RUN='"failure"' check migrations false
+CI_BASELINE=true CI_RUN=null check automotive true
+CI_BASELINE=true CI_RUN=null CI_JOB='1 failure' check automotive true
+CI_BASELINE=true CI_RUN=null CI_JOB='' check automotive false
+CI_BASELINE=true EXPECTED_BASELINE=$A CI_JOB=$'2 success\n1 failure' check automotive false
+CI_BASELINE=true CI_JOB=$'1 success\n2 failure' check automotive true
+CI_BASELINE=true EXPECTED_BASELINE=$A CI_RUN='"failure"' check studio false
+CI_BASELINE=true CI_RUN='"failure"' CI_JOB='1 failure' check studio true
 LARGE_RESPONSE=true check automotive false
 NO_BASELINE=true check studio true
 NO_BASELINE=true check migrations true
