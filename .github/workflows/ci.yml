@@ -124,7 +124,7 @@ jobs:
             ' .next/diagnostics/analyze/data/route-summaries.json
           } >> "$GITHUB_STEP_SUMMARY"
 
-      # .next and some route folders (.well-known) are dot-directories, which the action skips by default.
+      # The action skips dot-directories by default, which would drop the .well-known routes.
       - uses: actions/upload-artifact@v7
         with:
           name: bundle-report
