@@ -104,7 +104,7 @@ jobs:
     needs: resolve-sha
     if: needs.resolve-sha.result == 'success' && needs.resolve-sha.outputs.sha != '' && needs.resolve-sha.outputs.changed == 'true' && needs.resolve-sha.outputs.held == 'false'
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 90
     outputs:
       worker-check: ${{ steps.worker-check.outcome }}
     permissions:
@@ -273,7 +273,7 @@ jobs:
       # public site (cache revalidated) so the next visitor does not pay that.
       # Slow 200s are a warning; a URL that never returns 200 fails the job.
       - name: Verify the new release and warm the public site
-        timeout-minutes: 20
+        timeout-minutes: 40
         env:
           COMPONENT: web
           TARGET_SHA: ${{ env.RELEASE_SHA }}
@@ -360,5 +360,5 @@ jobs:
     steps:
       - name: Fail because the content review worker is unhealthy
         run: |
-          echo "::error title=Content review worker::The website was deployed, but the worker did not pass its check. See the build-and-deploy job, then run this workflow again."
+          echo "::error title=Content review worker::The website was deployed, but the worker did not pass its check. See the build-and-deploy job, then re-run all jobs."
           exit 1

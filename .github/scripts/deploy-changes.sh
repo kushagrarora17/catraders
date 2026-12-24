@@ -21,22 +21,30 @@ if [ "${EVENT_NAME:-}" = workflow_dispatch ]; then
 fi
 
 baseline=""
+unfinished=false
 # A successful workflow can contain a skipped deploy job. Only actual successful
 # deploy jobs establish a baseline; otherwise older unshipped changes are lost.
-runs=$(gh api "repos/$REPO/actions/workflows/$workflow/runs?branch=main&status=success&per_page=100")
-ci_runs=$(gh api "repos/$REPO/actions/workflows/ci.yml/runs?branch=main&status=success&per_page=100")
+runs=$(gh api "repos/$REPO/actions/workflows/$workflow/runs?branch=main&status=completed&per_page=100")
+ci_runs=$(gh api "repos/$REPO/actions/workflows/ci.yml/runs?branch=main&status=completed&per_page=100")
 combined=$(printf '%s\n%s\n' "$runs" "$ci_runs" | jq -s \
   '[.[0].workflow_runs[], .[1].workflow_runs[]] | sort_by(.created_at) | reverse')
-while IFS=$'\t' read -r run_id sha; do
+while IFS=$'\t' read -r run_id sha outcome; do
   [ "$run_id" != "${GITHUB_RUN_ID:-}" ] || continue
   deployed=$(gh api --paginate "repos/$REPO/actions/runs/$run_id/jobs?per_page=100" \
-    --jq ".jobs[] | select((.name == \"$job\" or .name == \"$ci_job\") and .conclusion == \"success\") | .id")
-  if [ -n "$deployed" ]; then baseline="$sha"; break; fi
-done < <(jq -r '.[] | [.id, .head_sha] | @tsv' <<< "$combined")
+    --jq ".jobs[] | select((.name == \"$job\" or .name == \"$ci_job\") and .conclusion != \"skipped\") | .conclusion // empty")
+  [ -n "$deployed" ] || continue
+  if [ "$deployed" = success ] && [ "$outcome" = success ]; then baseline="$sha"; break; fi
+  unfinished=true
+done < <(jq -r '.[] | [.id, .head_sha, .conclusion] | @tsv' <<< "$combined")
 
 # No recent deployment, or rewritten history: release conservatively.
 if [ -z "$baseline" ] || ! git cat-file -e "$baseline^{commit}" 2>/dev/null ||
    ! git merge-base --is-ancestor "$baseline" "$REQUESTED_SHA"; then
+  echo true
+  exit 0
+fi
+
+if [ "$DEPLOY_TARGET" = automotive ] && [ "$unfinished" = true ]; then
   echo true
   exit 0
 fi
