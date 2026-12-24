@@ -39,7 +39,7 @@ test("reports that the digest is not configured without logging the secret", asy
   try {
     const response = await request("whatever-the-caller-sent");
     expect(response.status).toBe(500);
-    expect(await response.json()).toEqual({ message: "Digest not configured" });
+    expect(await response.json()).toEqual({ message: "Cron secret not configured" });
     const logged = error.mock.calls.flat().join(" ");
     expect(logged).toContain("CRON_SECRET is not set");
     expect(logged).not.toContain("whatever-the-caller-sent");
