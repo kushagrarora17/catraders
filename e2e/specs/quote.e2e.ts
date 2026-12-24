@@ -212,7 +212,6 @@ for (const status of [429, 503]) test(`requires verification and preserves the s
   expect(keys[1]).toBe(keys[0]);
 });
 
-// Next keeps recent pages mounted but hidden, so what one visit left behind must not show on the next.
 test("a submitted quote doesn't hide the next one", async ({ page }) => {
   await openWithCart(page, [castrol]);
   await submitQuote(page);

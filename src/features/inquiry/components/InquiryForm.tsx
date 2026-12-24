@@ -90,7 +90,6 @@ export function InquiryForm({ cities, turnstileSiteKey }: { cities: string[]; tu
   const [otherCity, setOtherCity] = useState(false);
   const cityOptions = [...cities].sort((a, b) => a.localeCompare(b, "en-CA"));
 
-  // Next keeps recent pages mounted but hidden; drafts survive that, an old confirmation shouldn't.
   useLayoutEffect(() => () => setReference(null), []);
 
   const issueFor = (path: string) => issues.find((i) => i.path === path)?.message;

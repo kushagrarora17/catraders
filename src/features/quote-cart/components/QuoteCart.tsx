@@ -9,7 +9,6 @@ import { QuoteForm } from "./QuoteForm";
 
 type Availability = Record<string, { exists: boolean; inStock: boolean }>;
 
-/** A response that arrives after the shopper left and added more must not hide the new cart. */
 const showsConfirmation = (referenceNumber: string | null, items: QuoteItem[]) => referenceNumber && !items.length;
 
 export function QuoteCart({ turnstileSiteKey }: { turnstileSiteKey?: string }) {
@@ -22,8 +21,6 @@ export function QuoteCart({ turnstileSiteKey }: { turnstileSiteKey?: string }) {
   const [availability, setAvailability] = useState<Availability>({});
   const [referenceNumber, setReferenceNumber] = useState<string | null>(null);
 
-  // Next keeps recent pages mounted but hidden. Without this, coming back with new products would
-  // show the previous confirmation instead of the cart.
   useLayoutEffect(() => () => setReferenceNumber(null), []);
 
   // Re-check stock whenever the set of products changes; the CMS may have

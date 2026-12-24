@@ -35,14 +35,12 @@ function metadataImages(product: Product) {
   return {images: [{url: urlFor(image).width(1200).url(), alt: imageAlt(image, product.title)}]};
 }
 
-// The build fails if this page starts to need request data or an uncached read.
 // fallow-ignore-next-line unused-export -- Next.js route segment config.
 export const ensureStatic = "navigation";
-// Links load the whole page ahead of the click (pagePrefetch), so there is no placeholder to show.
 export const instant = false;
 
-// Other products render on their first request, then stay in the ISR cache until the Sanity
-// webhook expires the catalog tag.
+// Render product pages on first request, then serve them from the ISR cache
+// until the Sanity webhook revalidates the catalog tag.
 export async function generateStaticParams() {
   return prerenderedSlug(await getSitemapEntries());
 }

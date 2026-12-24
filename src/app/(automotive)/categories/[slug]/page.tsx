@@ -11,10 +11,8 @@ import {
   landingMetadata,
 } from "@/features/seo/content";
 
-// The build fails if this page starts to need request data or an uncached read.
 // fallow-ignore-next-line unused-export -- Next.js route segment config.
 export const ensureStatic = "navigation";
-// Links load the whole page ahead of the click (pagePrefetch), so there is no placeholder to show.
 export const instant = false;
 
 export async function generateStaticParams() {

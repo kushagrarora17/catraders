@@ -192,7 +192,6 @@ test.describe("product page", () => {
 
     await expect(page.getByRole("heading", { name: "Castrol EDGE 5W-30 4L" })).toBeVisible();
     await expect(page.getByText("SKU: CAS-EDGE-5W30-4L")).toBeVisible();
-    // The listing stays mounted but hidden after the navigation.
     await expect(page.getByText("In stock", { exact: true }).filter({ visible: true })).toBeVisible();
     await expect(page.getByRole("img", { name: "Castrol EDGE bottle" })).toBeVisible();
     await expect(page.getByRole("row", { name: /Specification/ })).toContainText("ACEA C3, API SP");

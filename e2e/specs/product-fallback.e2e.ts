@@ -169,7 +169,6 @@ for (const width of [1440, 390]) {
       "alt",
       "Castrol EDGE bottle",
     );
-    // The listing stays mounted but hidden after the navigation.
     await expect(page.locator("[data-product-fallback]").filter({ visible: true })).toHaveCount(0);
     await expect(page.locator('meta[property="og:image:alt"]')).toHaveAttribute(
       "content",

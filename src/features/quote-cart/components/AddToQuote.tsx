@@ -11,7 +11,6 @@ export function AddToQuote({ product }: { product: Omit<QuoteItem, "quantity"> }
   const [added, setAdded] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // Next keeps recent pages mounted but hidden, so clear the result when the shopper leaves.
   useLayoutEffect(() => () => {
     setQuantity(1);
     setAdded(false);

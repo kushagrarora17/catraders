@@ -7,7 +7,6 @@ import { client } from "@/sanity/client";
 import type { SERVICE_AREA_QUERY_RESULT, TESTIMONIALS_QUERY_RESULT } from "@/sanity/types";
 import { SERVICE_AREA_QUERY, TESTIMONIALS_QUERY } from "./queries";
 
-/** Kept until the tag expires it. The query and its parameters are the cache key. */
 async function cachedFetch<T>(tag: string, query: string, params: Record<string, unknown> = {}): Promise<T> {
   "use cache";
   cacheLife("max");

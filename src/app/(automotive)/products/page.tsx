@@ -8,8 +8,6 @@ import { AppliedFilters, FacetFilters, ProductSearch } from "@/features/catalog/
 import { ProductCard } from "@/features/catalog/components/ProductCard";
 import { catalogPageHref, type CatalogFilters, parseCatalogFilters, parseCatalogPage, PRODUCTS_PER_PAGE } from "@/features/catalog/filters";
 
-// Every filter combination renders on request from cached data. src/proxy.ts sends the 404 status for
-// unknown categories and out-of-range pages.
 export const instant = false;
 
 type Category = Awaited<ReturnType<typeof getCategory>>;

@@ -4,14 +4,9 @@ import { type CatalogFilters, parseCatalogFilters, parseCatalogPage, PRODUCTS_PE
 
 const categoryExists = async (slug: string | null) => !slug || !!(await getCategory(slug));
 
-/** The first page always exists; without products it says so. */
 const pageExists = async (filters: CatalogFilters, page: number) =>
   page === 1 || (await getProductCount(filters)) > (page - 1) * PRODUCTS_PER_PAGE;
 
-/**
- * GET /api/internal/catalog-page?<catalog query> — 204 if /products has that page, else 404.
- * src/proxy.ts asks before the page starts streaming; the answer comes from the catalog cache.
- */
 export async function GET(req: NextRequest) {
   const query = req.nextUrl.searchParams;
   const params = Object.fromEntries([...new Set(query.keys())].map((key) => [key, query.getAll(key)]));

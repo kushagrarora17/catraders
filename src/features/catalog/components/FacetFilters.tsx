@@ -142,7 +142,6 @@ export function FacetFilters(props: Props) {
   const count = Number(props.filters.available) + Object.values(props.filters.attributes).reduce((total, values) => total + values.length, 0);
   const title = filterTitle(count);
 
-  // Next keeps recent pages mounted but hidden, so don't come back to an open drawer.
   useLayoutEffect(() => {
     const drawer = dialog.current;
     return () => drawer?.close();

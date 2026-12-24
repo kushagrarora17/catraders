@@ -30,7 +30,6 @@ import {
 /** Cache tag for all catalog content; revalidated by the Sanity webhook. */
 export const CATALOG_TAG = "automotive-products";
 
-/** Kept until a tag expires it. The query and its parameters are the cache key. */
 async function cachedFetch<T>(query: string, params: Record<string, unknown> = {}, tags = [CATALOG_TAG]): Promise<T> {
   "use cache";
   cacheLife("max");

@@ -42,7 +42,6 @@ export function useFormAnalytics(formType: "inquiry" | "quote") {
     return () => observer.disconnect();
   });
 
-  // Next keeps recent pages mounted but hidden; count each visit to the form separately.
   useEffect(() => reset, [reset]);
 
   function start() {

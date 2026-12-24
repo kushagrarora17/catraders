@@ -8,7 +8,6 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
-// The whole page depends on the request, so there is nothing to show before it is validated.
 export const instant = false;
 
 type SearchParams = Record<string, string | string[] | undefined>;
