@@ -23,6 +23,8 @@ if (!connectionString) throw new Error("Set DATABASE_URL to the admin (catraders
 // The URL parser's own error would print the password.
 if (!URL.canParse(connectionString)) throw new Error("DATABASE_URL is not a valid URL; percent-encode special characters in the password.");
 const target = new URL(connectionString);
+// An unencoded "/" in the password can parse as the path, which is printed below.
+if (target.pathname.includes("@")) throw new Error("DATABASE_URL is not a valid URL; percent-encode special characters in the password.");
 const pool = new Pool({ connectionString, max: 1, connectionTimeoutMillis: 10_000 });
 const db = drizzle(pool);
 console.error(`Database: ${target.hostname}${target.pathname}`);

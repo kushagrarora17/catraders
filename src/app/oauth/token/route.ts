@@ -149,8 +149,10 @@ export async function POST(req: Request) {
   }
   try {
     return await clientGrant(form);
-  } catch {
-    console.error("[oauth] Token request failed");
+  } catch (error) {
+    // Only the code: Drizzle's message repeats query parameters such as token hashes.
+    const { code } = ((error as Error | undefined)?.cause ?? error ?? {}) as { code?: string };
+    console.error("[oauth] Token request failed", code ?? "unknown");
     return oauthError("server_error", "Authorization is temporarily unavailable", 503);
   }
 }
