@@ -10,5 +10,6 @@ export async function register() {
 export const onRequestError: Instrumentation.onRequestError = async (error, _request, context) => {
   if (process.env.NEXT_RUNTIME !== "nodejs" || process.env.NODE_ENV !== "production") return;
   const { captureServerError } = await import("@/server/error-analytics");
-  await captureServerError(error, context.routePath, context.routeType);
+  // Not awaited: Next.js waits for this hook before it finishes the error response.
+  void captureServerError(error, context.routePath, context.routeType);
 };

@@ -17,7 +17,7 @@ Dashboard: [CA Traders: system, application and business](https://us.posthog.com
 | Azure platform metrics | `metrics-snapshot.yml` runs `scripts/azure-metrics.ts` | Each run, completed hours only |
 | Deployments | `azure-deploy.yml` | End of each website deploy |
 
-The workflow is scheduled hourly, but GitHub delays scheduled runs. Existing schedules in this repository have run hours apart. Each Azure run therefore reads the last 24 completed hours again, so hourly history fills in as long as one run succeeds per day. The backlog, review and dependency readings can't be filled in: a skipped run has no reading.
+The workflow is scheduled hourly, but GitHub delays scheduled runs. Existing schedules in this repository have run hours apart. Each Azure run therefore reads the last 24 completed hours again, so hourly history fills in as long as one run succeeds per day. The backlog, review and dependency readings can't be filled in: a skipped run has no reading. A run that can't read every Azure source sends what it has under a separate event ID, so it can't replace a complete hour. Such an hour can count twice in a daily mean.
 
 ## Rules
 
@@ -77,7 +77,11 @@ Visitors who block PostHog are missing from funnels and visitor counts, but thei
 | --- | --- |
 | Server latency percentiles | App Service publishes only an average. Needs request tracing |
 | Errors that stop the server from sending | Seen as failed probes and Azure 5xx, not as `server_error` |
+| Availability, while `runtime_alerts_enabled` is off | The Azure probes don't exist. The workflow prints a warning and the panel stays empty |
+| Review queue depth, while `content_review_enabled` is off | Same: the queue doesn't exist |
+| Review worker errors and restarts | Seen as `failed` reviews and queue depth. The worker itself isn't measured |
 | Studio errors and latency | Only availability is measured |
+| Server failures the code handles itself | `server_error` covers unhandled errors, both forms, the lead digest and the review webhook |
 | Email delivery failures | Logged by the website, not sent to PostHog (#75) |
 | Revenue, order value, margin | Not recorded anywhere in this system |
 | Status changes made directly in the database | Only changes through the MCP tools are reported. The backlog snapshot does include them |

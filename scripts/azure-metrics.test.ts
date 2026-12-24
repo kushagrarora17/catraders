@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { addReadings, groups, hourlyEvents, readingWindow, type Resource } from "./azure-metrics";
+import { addReadings, groups, hourlyEvents, readGroup, readingWindow, type Resource } from "./azure-metrics";
 
 const group = (name: string) => groups.find((candidate) => candidate.name === name)!;
 const metric = (value: string, data: object[], test?: string) => ({
@@ -38,6 +38,19 @@ test("splits availability by component and ignores unknown tests", () => {
 test("repeated runs give an hour the same event ID", () => {
   const hours = new Map([["2026-12-24T10:00:00.000Z", { web_requests: 1 }]]);
   expect(hourlyEvents(hours)[0].uuid).toBe(hourlyEvents(new Map(hours))[0].uuid);
+});
+
+test("a partial run can't replace a complete reading", () => {
+  const id = (readings: Record<string, number>) => hourlyEvents(new Map([["2026-12-24T10:00:00.000Z", readings]]))[0].uuid;
+  expect(id({ web_requests: 1, db_cpu_percent_avg: 5 })).toBe(id({ db_cpu_percent_avg: 6, web_requests: 1 }));
+  expect(id({ web_requests: 1 })).not.toBe(id({ web_requests: 1, db_cpu_percent_avg: 5 }));
+});
+
+test("only resources that can be switched off may be absent", () => {
+  const window = readingWindow(new Date());
+  expect(readGroup(group("availability"), [], window)).toEqual([]);
+  expect(readGroup(group("review queue"), [], window)).toEqual([]);
+  expect(() => readGroup(group("database"), [], window)).toThrow();
 });
 
 test("reads completed hours only", () => {

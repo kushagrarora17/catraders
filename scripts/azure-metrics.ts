@@ -6,7 +6,7 @@ type Aggregation = "average" | "total" | "maximum";
 type Point = { timeStamp: string } & Partial<Record<Aggregation, number | null>>;
 type Metric = { name: { value: string }; timeseries: { metadatavalues?: { name: { value: string }; value: string }[]; data: Point[] }[] };
 type Field = { metric: string; aggregation: Aggregation; property: string };
-type Group = { name: string; find: (resource: Resource) => boolean; suffix?: string; interval: "PT5M" | "PT1H"; filter?: string; fields: Field[] };
+type Group = { name: string; find: (resource: Resource) => boolean; suffix?: string; interval: "PT5M" | "PT1H"; filter?: string; enabledBy?: string; fields: Field[] };
 type Hours = Map<string, Record<string, number>>;
 
 const HOUR_MS = 3_600_000;
@@ -50,12 +50,12 @@ export const groups: Group[] = [
   },
   {
     // Covers the content-review queue and its poison queue; Azure doesn't split this metric by queue.
-    name: "review queue", interval: "PT1H", suffix: "/queueServices/default",
+    name: "review queue", enabledBy: "content_review_enabled", interval: "PT1H", suffix: "/queueServices/default",
     find: (resource) => typed("Microsoft.Storage/storageAccounts")(resource) && /^st.*rv/.test(resource.name),
     fields: [{ metric: "QueueMessageCount", aggregation: "average", property: "review_queue_messages" }],
   },
   {
-    name: "availability", interval: "PT1H", find: typed("Microsoft.Insights/components"),
+    name: "availability", enabledBy: "runtime_alerts_enabled", interval: "PT1H", find: typed("Microsoft.Insights/components"),
     filter: "availabilityResult/name eq '*'",
     fields: [{ metric: "availabilityResults/availabilityPercentage", aggregation: "average", property: "availability_percent" }],
   },
@@ -98,13 +98,16 @@ export function addReadings(hours: Hours, fields: Field[], metrics: Metric[]) {
   }
 }
 
-/** One event per hour, identified by that hour, so overlapping runs refresh it instead of adding another. */
+/**
+ * One event per hour, identified by the hour and the metrics it holds. Overlapping runs refresh it, while
+ * a run that couldn't read every source gets its own ID and never replaces a complete reading.
+ */
 export function hourlyEvents(hours: Hours) {
   return [...hours].sort(([a], [b]) => a.localeCompare(b)).map(([hour, readings]) => ({
     event: "system_metrics_hourly",
     distinct_id: "system:azure",
     timestamp: hour,
-    uuid: eventUuid(`system_metrics_hourly:${hour}`),
+    uuid: eventUuid(`system_metrics_hourly:${hour}:${Object.keys(readings).sort().join()}`),
     properties: { ...readings, $process_person_profile: false, $geoip_disable: true },
   }));
 }
@@ -120,8 +123,12 @@ function command(binary: string, args: string[]) {
   return JSON.parse(execFileSync(binary, [...args, "-o", "json"], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], maxBuffer: 16 * 1024 * 1024 }));
 }
 
-function readGroup(group: Group, resources: Resource[], window: { start: string; end: string }): Metric[] {
+export function readGroup(group: Group, resources: Resource[], window: { start: string; end: string }): Metric[] {
   const matches = resources.filter(group.find);
+  if (!matches.length && group.enabledBy) {
+    console.log(`::warning::No ${group.name} metrics: Terraform variable ${group.enabledBy} is off`);
+    return [];
+  }
   if (matches.length !== 1) throw new Error("Expected exactly one resource");
   return command("az", [
     "monitor", "metrics", "list", "--resource", `${matches[0].id}${group.suffix ?? ""}`,
