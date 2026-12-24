@@ -1,0 +1,1338 @@
+{
+  "name": "CA Traders: system, application and business",
+  "description": "Site health, visitor and form behaviour, and leads for caelitelube.com. Definitions and data sources are in docs/metrics.md in the repository.",
+  "tags": [
+    "catraders"
+  ],
+  "filters": {
+    "date_from": "-30d"
+  },
+  "groups": {
+    "system": {
+      "title": "System",
+      "color": "orange"
+    },
+    "application": {
+      "title": "Application",
+      "color": "blue"
+    },
+    "business": {
+      "title": "Business",
+      "color": "green"
+    }
+  },
+  "tiles": [
+    {
+      "group": "system",
+      "name": "Site availability",
+      "description": "Share of Azure probes that succeeded, per component. Gaps mean no reading, not downtime. Source: Azure, hourly.",
+      "layout": {
+        "x": 0,
+        "y": 0,
+        "w": 4,
+        "h": 5
+      },
+      "query": {
+        "kind": "DataVisualizationNode",
+        "display": "ActionsLineGraph",
+        "source": {
+          "kind": "HogQLQuery",
+          "query": "SELECT toStartOfDay(timestamp) AS day, avg(toFloat(properties.web_availability_percent)) AS website, avg(toFloat(properties.studio_availability_percent)) AS studio FROM events WHERE event = 'system_metrics_hourly' AND {filters} GROUP BY day ORDER BY day",
+          "filters": {
+            "dateRange": {
+              "date_from": "-30d"
+            }
+          }
+        },
+        "chartSettings": {
+          "xAxis": {
+            "column": "day"
+          },
+          "yAxis": [
+            {
+              "column": "website",
+              "settings": {
+                "display": {
+                  "label": "Website"
+                },
+                "formatting": {
+                  "suffix": "%",
+                  "decimalPlaces": 2
+                }
+              }
+            },
+            {
+              "column": "studio",
+              "settings": {
+                "display": {
+                  "label": "Studio"
+                },
+                "formatting": {
+                  "suffix": "%",
+                  "decimalPlaces": 2
+                }
+              }
+            }
+          ],
+          "showNullsAsZero": false,
+          "showLegend": true,
+          "leftYAxisSettings": {
+            "startAtZero": false
+          }
+        }
+      }
+    },
+    {
+      "group": "system",
+      "name": "Website 5xx rate",
+      "description": "5xx responses divided by all requests. Gaps mean no reading. Source: Azure App Service, hourly.",
+      "layout": {
+        "x": 4,
+        "y": 0,
+        "w": 4,
+        "h": 5
+      },
+      "query": {
+        "kind": "DataVisualizationNode",
+        "display": "ActionsLineGraph",
+        "source": {
+          "kind": "HogQLQuery",
+          "query": "SELECT toStartOfDay(timestamp) AS day, avg(toFloat(properties.web_http_5xx)) / nullIf(avg(toFloat(properties.web_requests)), 0) AS rate FROM events WHERE event = 'system_metrics_hourly' AND {filters} GROUP BY day ORDER BY day",
+          "filters": {
+            "dateRange": {
+              "date_from": "-30d"
+            }
+          }
+        },
+        "chartSettings": {
+          "xAxis": {
+            "column": "day"
+          },
+          "yAxis": [
+            {
+              "column": "rate",
+              "settings": {
+                "display": {
+                  "label": "5xx rate"
+                },
+                "formatting": {
+                  "style": "percent",
+                  "decimalPlaces": 2
+                }
+              }
+            }
+          ],
+          "showNullsAsZero": false
+        }
+      }
+    },
+    {
+      "group": "system",
+      "name": "Average server response time",
+      "description": "Mean of hourly averages, health probes included. Azure has no percentile. Gaps mean no reading.",
+      "layout": {
+        "x": 8,
+        "y": 0,
+        "w": 4,
+        "h": 5
+      },
+      "query": {
+        "kind": "DataVisualizationNode",
+        "display": "ActionsLineGraph",
+        "source": {
+          "kind": "HogQLQuery",
+          "query": "SELECT toStartOfDay(timestamp) AS day, avg(toFloat(properties.web_response_seconds_avg)) * 1000 AS response_ms FROM events WHERE event = 'system_metrics_hourly' AND {filters} GROUP BY day ORDER BY day",
+          "filters": {
+            "dateRange": {
+              "date_from": "-30d"
+            }
+          }
+        },
+        "chartSettings": {
+          "xAxis": {
+            "column": "day"
+          },
+          "yAxis": [
+            {
+              "column": "response_ms",
+              "settings": {
+                "display": {
+                  "label": "Response time"
+                },
+                "formatting": {
+                  "suffix": " ms",
+                  "decimalPlaces": 0
+                }
+              }
+            }
+          ],
+          "showNullsAsZero": false
+        }
+      }
+    },
+    {
+      "group": "system",
+      "name": "Server CPU and memory",
+      "description": "App Service plan shared by the website and review worker. Gaps mean no reading. Source: Azure, hourly.",
+      "layout": {
+        "x": 0,
+        "y": 5,
+        "w": 4,
+        "h": 5
+      },
+      "query": {
+        "kind": "DataVisualizationNode",
+        "display": "ActionsLineGraph",
+        "source": {
+          "kind": "HogQLQuery",
+          "query": "SELECT toStartOfDay(timestamp) AS day, avg(toFloat(properties.plan_cpu_percent_avg)) AS cpu_average, max(toFloat(properties.plan_cpu_percent_max)) AS cpu_peak, avg(toFloat(properties.plan_memory_percent_avg)) AS memory_average FROM events WHERE event = 'system_metrics_hourly' AND {filters} GROUP BY day ORDER BY day",
+          "filters": {
+            "dateRange": {
+              "date_from": "-30d"
+            }
+          }
+        },
+        "chartSettings": {
+          "xAxis": {
+            "column": "day"
+          },
+          "yAxis": [
+            {
+              "column": "cpu_average",
+              "settings": {
+                "display": {
+                  "label": "CPU average"
+                },
+                "formatting": {
+                  "suffix": "%",
+                  "decimalPlaces": 1
+                }
+              }
+            },
+            {
+              "column": "cpu_peak",
+              "settings": {
+                "display": {
+                  "label": "CPU peak"
+                },
+                "formatting": {
+                  "suffix": "%",
+                  "decimalPlaces": 1
+                }
+              }
+            },
+            {
+              "column": "memory_average",
+              "settings": {
+                "display": {
+                  "label": "Memory average"
+                },
+                "formatting": {
+                  "suffix": "%",
+                  "decimalPlaces": 1
+                }
+              }
+            }
+          ],
+          "showNullsAsZero": false,
+          "showLegend": true
+        }
+      }
+    },
+    {
+      "group": "system",
+      "name": "Server starts and deployments",
+      "description": "Starts beyond the deployments are restarts or crashes. Sources: website process and deploy workflow.",
+      "layout": {
+        "x": 4,
+        "y": 5,
+        "w": 4,
+        "h": 5
+      },
+      "query": {
+        "kind": "InsightVizNode",
+        "source": {
+          "kind": "TrendsQuery",
+          "series": [
+            {
+              "kind": "EventsNode",
+              "event": "server_started",
+              "math": "total",
+              "custom_name": "Server starts"
+            },
+            {
+              "kind": "EventsNode",
+              "event": "deployment_completed",
+              "math": "total",
+              "custom_name": "Deployments"
+            }
+          ],
+          "dateRange": {
+            "date_from": "-30d"
+          },
+          "interval": "day",
+          "filterTestAccounts": false,
+          "trendsFilter": {
+            "display": "ActionsUnstackedBar",
+            "showLegend": true
+          }
+        }
+      }
+    },
+    {
+      "group": "system",
+      "name": "Dependency checks passed",
+      "description": "Share of checks where the website reached its database and Sanity, plus Azure's own database signal.",
+      "layout": {
+        "x": 8,
+        "y": 5,
+        "w": 4,
+        "h": 5
+      },
+      "query": {
+        "kind": "DataVisualizationNode",
+        "display": "ActionsLineGraph",
+        "source": {
+          "kind": "HogQLQuery",
+          "query": "SELECT toStartOfDay(timestamp) AS day, avgIf(toFloat(properties.success), properties.dependency = 'database') AS database, avgIf(toFloat(properties.success), properties.dependency = 'sanity') AS sanity, avg(toFloat(properties.db_alive_ratio)) AS azure_database_alive FROM events WHERE event IN ('dependency_check', 'system_metrics_hourly') AND {filters} GROUP BY day ORDER BY day",
+          "filters": {
+            "dateRange": {
+              "date_from": "-30d"
+            }
+          }
+        },
+        "chartSettings": {
+          "xAxis": {
+            "column": "day"
+          },
+          "yAxis": [
+            {
+              "column": "database",
+              "settings": {
+                "display": {
+                  "label": "Website to database"
+                },
+                "formatting": {
+                  "style": "percent",
+                  "decimalPlaces": 1
+                }
+              }
+            },
+            {
+              "column": "sanity",
+              "settings": {
+                "display": {
+                  "label": "Website to Sanity"
+                },
+                "formatting": {
+                  "style": "percent",
+                  "decimalPlaces": 1
+                }
+              }
+            },
+            {
+              "column": "azure_database_alive",
+              "settings": {
+                "display": {
+                  "label": "Database alive (Azure)"
+                },
+                "formatting": {
+                  "style": "percent",
+                  "decimalPlaces": 1
+                }
+              }
+            }
+          ],
+          "showNullsAsZero": false,
+          "showLegend": true
+        }
+      }
+    },
+    {
+      "group": "system",
+      "name": "Database resource pressure",
+      "description": "CPU, memory and storage in use on the PostgreSQL server. Gaps mean no reading. Source: Azure, hourly.",
+      "layout": {
+        "x": 0,
+        "y": 10,
+        "w": 6,
+        "h": 5
+      },
+      "query": {
+        "kind": "DataVisualizationNode",
+        "display": "ActionsLineGraph",
+        "source": {
+          "kind": "HogQLQuery",
+          "query": "SELECT toStartOfDay(timestamp) AS day, avg(toFloat(properties.db_cpu_percent_avg)) AS cpu, avg(toFloat(properties.db_memory_percent_avg)) AS memory, avg(toFloat(properties.db_storage_percent_avg)) AS storage FROM events WHERE event = 'system_metrics_hourly' AND {filters} GROUP BY day ORDER BY day",
+          "filters": {
+            "dateRange": {
+              "date_from": "-30d"
+            }
+          }
+        },
+        "chartSettings": {
+          "xAxis": {
+            "column": "day"
+          },
+          "yAxis": [
+            {
+              "column": "cpu",
+              "settings": {
+                "display": {
+                  "label": "CPU"
+                },
+                "formatting": {
+                  "suffix": "%",
+                  "decimalPlaces": 1
+                }
+              }
+            },
+            {
+              "column": "memory",
+              "settings": {
+                "display": {
+                  "label": "Memory"
+                },
+                "formatting": {
+                  "suffix": "%",
+                  "decimalPlaces": 1
+                }
+              }
+            },
+            {
+              "column": "storage",
+              "settings": {
+                "display": {
+                  "label": "Storage"
+                },
+                "formatting": {
+                  "suffix": "%",
+                  "decimalPlaces": 1
+                }
+              }
+            }
+          ],
+          "showNullsAsZero": false,
+          "showLegend": true
+        }
+      }
+    },
+    {
+      "group": "system",
+      "name": "Database connections",
+      "description": "Average open connections, and average failed connections per hour. Gaps mean no reading. Source: Azure.",
+      "layout": {
+        "x": 6,
+        "y": 10,
+        "w": 6,
+        "h": 5
+      },
+      "query": {
+        "kind": "DataVisualizationNode",
+        "display": "ActionsLineGraph",
+        "source": {
+          "kind": "HogQLQuery",
+          "query": "SELECT toStartOfDay(timestamp) AS day, avg(toFloat(properties.db_connections_avg)) AS open, avg(toFloat(properties.db_connections_failed)) AS failed_per_hour FROM events WHERE event = 'system_metrics_hourly' AND {filters} GROUP BY day ORDER BY day",
+          "filters": {
+            "dateRange": {
+              "date_from": "-30d"
+            }
+          }
+        },
+        "chartSettings": {
+          "xAxis": {
+            "column": "day"
+          },
+          "yAxis": [
+            {
+              "column": "open",
+              "settings": {
+                "display": {
+                  "label": "Open"
+                },
+                "formatting": {
+                  "decimalPlaces": 1
+                }
+              }
+            },
+            {
+              "column": "failed_per_hour",
+              "settings": {
+                "display": {
+                  "label": "Failed per hour"
+                },
+                "formatting": {
+                  "decimalPlaces": 1
+                }
+              }
+            }
+          ],
+          "showNullsAsZero": false,
+          "showLegend": true
+        }
+      }
+    },
+    {
+      "group": "system",
+      "name": "Content review worker backlog",
+      "description": "Product reviews not complete, by state, averaged over the day's checks. Gaps mean no check. Source: Sanity.",
+      "layout": {
+        "x": 0,
+        "y": 15,
+        "w": 6,
+        "h": 5
+      },
+      "query": {
+        "kind": "DataVisualizationNode",
+        "display": "ActionsLineGraph",
+        "source": {
+          "kind": "HogQLQuery",
+          "query": "SELECT toStartOfDay(timestamp) AS day, toString(properties.status) AS status, avg(toFloat(properties.review_count)) AS reviews FROM events WHERE event = 'content_review_snapshot' AND properties.status != 'complete' AND {filters} GROUP BY day, status ORDER BY day, status",
+          "filters": {
+            "dateRange": {
+              "date_from": "-30d"
+            }
+          }
+        },
+        "chartSettings": {
+          "xAxis": {
+            "column": "day"
+          },
+          "yAxis": [
+            {
+              "column": "reviews",
+              "settings": {
+                "display": {
+                  "label": "Reviews"
+                },
+                "formatting": {
+                  "decimalPlaces": 1
+                }
+              }
+            }
+          ],
+          "showNullsAsZero": false,
+          "seriesBreakdownColumn": "status",
+          "showLegend": true
+        }
+      }
+    },
+    {
+      "group": "system",
+      "name": "Review queue depth",
+      "description": "Messages waiting, poison queue included. Gaps mean no reading. Source: Azure Storage, hourly.",
+      "layout": {
+        "x": 6,
+        "y": 15,
+        "w": 6,
+        "h": 5
+      },
+      "query": {
+        "kind": "DataVisualizationNode",
+        "display": "ActionsLineGraph",
+        "source": {
+          "kind": "HogQLQuery",
+          "query": "SELECT toStartOfDay(timestamp) AS day, avg(toFloat(properties.review_queue_messages)) AS messages FROM events WHERE event = 'system_metrics_hourly' AND {filters} GROUP BY day ORDER BY day",
+          "filters": {
+            "dateRange": {
+              "date_from": "-30d"
+            }
+          }
+        },
+        "chartSettings": {
+          "xAxis": {
+            "column": "day"
+          },
+          "yAxis": [
+            {
+              "column": "messages",
+              "settings": {
+                "display": {
+                  "label": "Messages"
+                },
+                "formatting": {
+                  "decimalPlaces": 1
+                }
+              }
+            }
+          ],
+          "showNullsAsZero": false
+        }
+      }
+    },
+    {
+      "group": "application",
+      "name": "Visitors and pageviews",
+      "description": "Unique visitors and pages viewed on caelitelube.com. Source: browser events.",
+      "layout": {
+        "x": 0,
+        "y": 20,
+        "w": 8,
+        "h": 5
+      },
+      "query": {
+        "kind": "InsightVizNode",
+        "source": {
+          "kind": "TrendsQuery",
+          "series": [
+            {
+              "kind": "EventsNode",
+              "event": "$pageview",
+              "math": "dau",
+              "custom_name": "Visitors"
+            },
+            {
+              "kind": "EventsNode",
+              "event": "$pageview",
+              "math": "total",
+              "custom_name": "Pageviews"
+            }
+          ],
+          "dateRange": {
+            "date_from": "-30d"
+          },
+          "interval": "day",
+          "filterTestAccounts": true,
+          "trendsFilter": {
+            "display": "ActionsLineGraph",
+            "showLegend": true
+          },
+          "properties": [
+            {
+              "key": "$host",
+              "operator": "exact",
+              "type": "event",
+              "value": [
+                "caelitelube.com"
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "group": "application",
+      "name": "Most viewed catalog pages",
+      "description": "Pageviews of product, category and service-area pages. Source: browser events.",
+      "layout": {
+        "x": 8,
+        "y": 20,
+        "w": 4,
+        "h": 5
+      },
+      "query": {
+        "kind": "InsightVizNode",
+        "source": {
+          "kind": "TrendsQuery",
+          "series": [
+            {
+              "kind": "EventsNode",
+              "event": "$pageview",
+              "math": "total"
+            }
+          ],
+          "dateRange": {
+            "date_from": "-30d"
+          },
+          "interval": "day",
+          "filterTestAccounts": true,
+          "trendsFilter": {
+            "display": "ActionsBarValue",
+            "showLegend": false
+          },
+          "properties": [
+            {
+              "key": "$host",
+              "operator": "exact",
+              "type": "event",
+              "value": [
+                "caelitelube.com"
+              ]
+            },
+            {
+              "key": "$pathname",
+              "operator": "regex",
+              "type": "event",
+              "value": "^/(products|categories|service-areas)"
+            }
+          ],
+          "breakdownFilter": {
+            "breakdowns": [
+              {
+                "property": "$pathname",
+                "type": "event"
+              }
+            ],
+            "breakdown_limit": 10
+          }
+        }
+      }
+    },
+    {
+      "group": "application",
+      "name": "Quote form funnel",
+      "description": "Unique visitors from seeing the form to a stored RFQ, within one day. Visitors who block PostHog are absent.",
+      "layout": {
+        "x": 0,
+        "y": 25,
+        "w": 6,
+        "h": 5
+      },
+      "query": {
+        "kind": "InsightVizNode",
+        "source": {
+          "kind": "FunnelsQuery",
+          "series": [
+            {
+              "kind": "EventsNode",
+              "event": "form_viewed"
+            },
+            {
+              "kind": "EventsNode",
+              "event": "form_started"
+            },
+            {
+              "kind": "EventsNode",
+              "event": "form_submit_attempted"
+            },
+            {
+              "kind": "EventsNode",
+              "event": "form_submitted",
+              "properties": [
+                {
+                  "key": "is_test",
+                  "operator": "is_not",
+                  "type": "event",
+                  "value": [
+                    "true"
+                  ]
+                }
+              ]
+            }
+          ],
+          "dateRange": {
+            "date_from": "-30d"
+          },
+          "filterTestAccounts": true,
+          "funnelsFilter": {
+            "funnelWindowInterval": 1,
+            "funnelWindowIntervalUnit": "day"
+          },
+          "properties": [
+            {
+              "key": "form_type",
+              "operator": "exact",
+              "type": "event",
+              "value": [
+                "quote"
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "group": "application",
+      "name": "Inquiry form funnel",
+      "description": "Unique visitors from seeing the form to a stored inquiry, within one day. Visitors who block PostHog are absent.",
+      "layout": {
+        "x": 6,
+        "y": 25,
+        "w": 6,
+        "h": 5
+      },
+      "query": {
+        "kind": "InsightVizNode",
+        "source": {
+          "kind": "FunnelsQuery",
+          "series": [
+            {
+              "kind": "EventsNode",
+              "event": "form_viewed"
+            },
+            {
+              "kind": "EventsNode",
+              "event": "form_started"
+            },
+            {
+              "kind": "EventsNode",
+              "event": "form_submit_attempted"
+            },
+            {
+              "kind": "EventsNode",
+              "event": "form_submitted",
+              "properties": [
+                {
+                  "key": "is_test",
+                  "operator": "is_not",
+                  "type": "event",
+                  "value": [
+                    "true"
+                  ]
+                }
+              ]
+            }
+          ],
+          "dateRange": {
+            "date_from": "-30d"
+          },
+          "filterTestAccounts": true,
+          "funnelsFilter": {
+            "funnelWindowInterval": 1,
+            "funnelWindowIntervalUnit": "day"
+          },
+          "properties": [
+            {
+              "key": "form_type",
+              "operator": "exact",
+              "type": "event",
+              "value": [
+                "inquiry"
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "group": "application",
+      "name": "Failed form submissions by cause",
+      "description": "Validation, verification, network and server failures, for both forms. Source: browser events.",
+      "layout": {
+        "x": 0,
+        "y": 30,
+        "w": 4,
+        "h": 5
+      },
+      "query": {
+        "kind": "InsightVizNode",
+        "source": {
+          "kind": "TrendsQuery",
+          "series": [
+            {
+              "kind": "EventsNode",
+              "event": "form_submit_failed",
+              "math": "total"
+            }
+          ],
+          "dateRange": {
+            "date_from": "-30d"
+          },
+          "interval": "day",
+          "filterTestAccounts": true,
+          "trendsFilter": {
+            "display": "ActionsBarValue",
+            "showLegend": false
+          },
+          "breakdownFilter": {
+            "breakdowns": [
+              {
+                "property": "error_type",
+                "type": "event"
+              },
+              {
+                "property": "form_type",
+                "type": "event"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "group": "application",
+      "name": "Browser and server errors",
+      "description": "Unhandled browser exceptions and failed server requests per day.",
+      "layout": {
+        "x": 4,
+        "y": 30,
+        "w": 4,
+        "h": 5
+      },
+      "query": {
+        "kind": "InsightVizNode",
+        "source": {
+          "kind": "TrendsQuery",
+          "series": [
+            {
+              "kind": "EventsNode",
+              "event": "$exception",
+              "math": "total",
+              "custom_name": "Browser exceptions"
+            },
+            {
+              "kind": "EventsNode",
+              "event": "server_error",
+              "math": "total",
+              "custom_name": "Server errors"
+            }
+          ],
+          "dateRange": {
+            "date_from": "-30d"
+          },
+          "interval": "day",
+          "filterTestAccounts": true,
+          "trendsFilter": {
+            "display": "ActionsLineGraph",
+            "showLegend": true
+          }
+        }
+      }
+    },
+    {
+      "group": "application",
+      "name": "Page speed (90th percentile)",
+      "description": "Nine in ten page loads were at least this fast, by week. Weeks without readings are blank. Source: browsers.",
+      "layout": {
+        "x": 8,
+        "y": 30,
+        "w": 4,
+        "h": 5
+      },
+      "query": {
+        "kind": "DataVisualizationNode",
+        "display": "ActionsLineGraph",
+        "source": {
+          "kind": "HogQLQuery",
+          "query": "SELECT toStartOfWeek(timestamp) AS week, quantile(0.9)(toFloat(properties.$web_vitals_FCP_value)) AS fcp, quantile(0.9)(toFloat(properties.$web_vitals_LCP_value)) AS lcp, quantile(0.9)(toFloat(properties.$web_vitals_INP_value)) AS inp FROM events WHERE event = '$web_vitals' AND properties.$host = 'caelitelube.com' AND {filters} GROUP BY week ORDER BY week",
+          "filters": {
+            "dateRange": {
+              "date_from": "-30d"
+            },
+            "filterTestAccounts": true
+          }
+        },
+        "chartSettings": {
+          "xAxis": {
+            "column": "week"
+          },
+          "yAxis": [
+            {
+              "column": "fcp",
+              "settings": {
+                "display": {
+                  "label": "First paint (FCP)"
+                },
+                "formatting": {
+                  "suffix": " ms",
+                  "decimalPlaces": 0
+                }
+              }
+            },
+            {
+              "column": "lcp",
+              "settings": {
+                "display": {
+                  "label": "Largest paint (LCP)"
+                },
+                "formatting": {
+                  "suffix": " ms",
+                  "decimalPlaces": 0
+                }
+              }
+            },
+            {
+              "column": "inp",
+              "settings": {
+                "display": {
+                  "label": "Interaction delay (INP)"
+                },
+                "formatting": {
+                  "suffix": " ms",
+                  "decimalPlaces": 0
+                }
+              }
+            }
+          ],
+          "showNullsAsZero": false,
+          "showLegend": true
+        }
+      }
+    },
+    {
+      "group": "business",
+      "name": "Accepted RFQs",
+      "description": "Quote requests stored in the database, test inboxes excluded.",
+      "layout": {
+        "x": 0,
+        "y": 35,
+        "w": 3,
+        "h": 5
+      },
+      "query": {
+        "kind": "InsightVizNode",
+        "source": {
+          "kind": "TrendsQuery",
+          "series": [
+            {
+              "kind": "EventsNode",
+              "event": "form_submitted",
+              "math": "total",
+              "custom_name": "Accepted RFQs"
+            }
+          ],
+          "dateRange": {
+            "date_from": "-30d"
+          },
+          "interval": "day",
+          "filterTestAccounts": true,
+          "trendsFilter": {
+            "display": "Metric",
+            "showLegend": false
+          },
+          "properties": [
+            {
+              "key": "form_type",
+              "operator": "exact",
+              "type": "event",
+              "value": [
+                "quote"
+              ]
+            },
+            {
+              "key": "is_test",
+              "operator": "is_not",
+              "type": "event",
+              "value": [
+                "true"
+              ]
+            }
+          ],
+          "compareFilter": {
+            "compare": true
+          }
+        }
+      }
+    },
+    {
+      "group": "business",
+      "name": "Accepted inquiries",
+      "description": "Contact-form inquiries stored in the database, test inboxes excluded.",
+      "layout": {
+        "x": 3,
+        "y": 35,
+        "w": 3,
+        "h": 5
+      },
+      "query": {
+        "kind": "InsightVizNode",
+        "source": {
+          "kind": "TrendsQuery",
+          "series": [
+            {
+              "kind": "EventsNode",
+              "event": "form_submitted",
+              "math": "total",
+              "custom_name": "Accepted inquiries"
+            }
+          ],
+          "dateRange": {
+            "date_from": "-30d"
+          },
+          "interval": "day",
+          "filterTestAccounts": true,
+          "trendsFilter": {
+            "display": "Metric",
+            "showLegend": false
+          },
+          "properties": [
+            {
+              "key": "form_type",
+              "operator": "exact",
+              "type": "event",
+              "value": [
+                "inquiry"
+              ]
+            },
+            {
+              "key": "is_test",
+              "operator": "is_not",
+              "type": "event",
+              "value": [
+                "true"
+              ]
+            }
+          ],
+          "compareFilter": {
+            "compare": true
+          }
+        }
+      }
+    },
+    {
+      "group": "business",
+      "name": "Visitor to lead conversion",
+      "description": "Unique visitors who sent an RFQ or inquiry within 14 days of a visit.",
+      "layout": {
+        "x": 6,
+        "y": 35,
+        "w": 6,
+        "h": 5
+      },
+      "query": {
+        "kind": "InsightVizNode",
+        "source": {
+          "kind": "FunnelsQuery",
+          "series": [
+            {
+              "kind": "EventsNode",
+              "event": "$pageview",
+              "custom_name": "Visited",
+              "properties": [
+                {
+                  "key": "$host",
+                  "operator": "exact",
+                  "type": "event",
+                  "value": [
+                    "caelitelube.com"
+                  ]
+                }
+              ]
+            },
+            {
+              "kind": "EventsNode",
+              "event": "form_submitted",
+              "custom_name": "Sent an RFQ or inquiry",
+              "properties": [
+                {
+                  "key": "is_test",
+                  "operator": "is_not",
+                  "type": "event",
+                  "value": [
+                    "true"
+                  ]
+                }
+              ]
+            }
+          ],
+          "dateRange": {
+            "date_from": "-30d"
+          },
+          "filterTestAccounts": true,
+          "funnelsFilter": {
+            "funnelWindowInterval": 14,
+            "funnelWindowIntervalUnit": "day"
+          }
+        }
+      }
+    },
+    {
+      "group": "business",
+      "name": "Open leads by status",
+      "description": "RFQs and inquiries not closed or rejected, averaged over the day's checks. Gaps mean no check. Source: database.",
+      "layout": {
+        "x": 0,
+        "y": 40,
+        "w": 6,
+        "h": 5
+      },
+      "query": {
+        "kind": "DataVisualizationNode",
+        "display": "ActionsLineGraph",
+        "source": {
+          "kind": "HogQLQuery",
+          "query": "SELECT toStartOfDay(timestamp) AS day, concat(if(properties.form_type = 'quote', 'RFQ', 'Inquiry'), ': ', replaceAll(toString(properties.status), '_', ' ')) AS lead_status, avg(toFloat(properties.lead_count)) AS leads FROM events WHERE event = 'lead_backlog_snapshot' AND properties.status IN ('pending', 'under_review', 'quoted') AND {filters} GROUP BY day, lead_status ORDER BY day, lead_status",
+          "filters": {
+            "dateRange": {
+              "date_from": "-30d"
+            }
+          }
+        },
+        "chartSettings": {
+          "xAxis": {
+            "column": "day"
+          },
+          "yAxis": [
+            {
+              "column": "leads",
+              "settings": {
+                "display": {
+                  "label": "Leads"
+                },
+                "formatting": {
+                  "decimalPlaces": 1
+                }
+              }
+            }
+          ],
+          "showNullsAsZero": false,
+          "seriesBreakdownColumn": "lead_status",
+          "showLegend": true
+        }
+      }
+    },
+    {
+      "group": "business",
+      "name": "Status changes",
+      "description": "Leads moved into each status. Closed does not mean sold. Source: operator status updates.",
+      "layout": {
+        "x": 6,
+        "y": 40,
+        "w": 6,
+        "h": 5
+      },
+      "query": {
+        "kind": "InsightVizNode",
+        "source": {
+          "kind": "TrendsQuery",
+          "series": [
+            {
+              "kind": "EventsNode",
+              "event": "lead_status_changed",
+              "math": "total",
+              "custom_name": "Moved to"
+            }
+          ],
+          "dateRange": {
+            "date_from": "-30d"
+          },
+          "interval": "week",
+          "filterTestAccounts": false,
+          "trendsFilter": {
+            "display": "ActionsBar",
+            "showLegend": true
+          },
+          "properties": [
+            {
+              "key": "is_test",
+              "operator": "is_not",
+              "type": "event",
+              "value": [
+                "true"
+              ]
+            }
+          ],
+          "breakdownFilter": {
+            "breakdowns": [
+              {
+                "property": "status",
+                "type": "event"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "group": "business",
+      "name": "Most requested products",
+      "description": "Number of accepted RFQs that include each product. Source: stored RFQ lines.",
+      "layout": {
+        "x": 0,
+        "y": 45,
+        "w": 6,
+        "h": 5
+      },
+      "query": {
+        "kind": "InsightVizNode",
+        "source": {
+          "kind": "TrendsQuery",
+          "series": [
+            {
+              "kind": "EventsNode",
+              "event": "quote_item_requested",
+              "math": "total"
+            }
+          ],
+          "dateRange": {
+            "date_from": "-30d"
+          },
+          "interval": "day",
+          "filterTestAccounts": true,
+          "trendsFilter": {
+            "display": "ActionsBarValue",
+            "showLegend": false
+          },
+          "properties": [
+            {
+              "key": "is_test",
+              "operator": "is_not",
+              "type": "event",
+              "value": [
+                "true"
+              ]
+            }
+          ],
+          "breakdownFilter": {
+            "breakdowns": [
+              {
+                "property": "product_title",
+                "type": "event"
+              }
+            ],
+            "breakdown_limit": 10
+          }
+        }
+      }
+    },
+    {
+      "group": "business",
+      "name": "Demand by category",
+      "description": "RFQ lines per catalog category and inquiries per chosen category. Uncategorised inquiries show as none.",
+      "layout": {
+        "x": 6,
+        "y": 45,
+        "w": 6,
+        "h": 5
+      },
+      "query": {
+        "kind": "InsightVizNode",
+        "source": {
+          "kind": "TrendsQuery",
+          "series": [
+            {
+              "kind": "EventsNode",
+              "event": "quote_item_requested",
+              "math": "total",
+              "custom_name": "RFQ lines"
+            },
+            {
+              "kind": "EventsNode",
+              "event": "form_submitted",
+              "math": "total",
+              "custom_name": "Inquiries",
+              "properties": [
+                {
+                  "key": "form_type",
+                  "operator": "exact",
+                  "type": "event",
+                  "value": [
+                    "inquiry"
+                  ]
+                }
+              ]
+            }
+          ],
+          "dateRange": {
+            "date_from": "-30d"
+          },
+          "interval": "day",
+          "filterTestAccounts": true,
+          "trendsFilter": {
+            "display": "ActionsBarValue",
+            "showLegend": false
+          },
+          "properties": [
+            {
+              "key": "is_test",
+              "operator": "is_not",
+              "type": "event",
+              "value": [
+                "true"
+              ]
+            }
+          ],
+          "breakdownFilter": {
+            "breakdowns": [
+              {
+                "property": "category",
+                "type": "event"
+              }
+            ],
+            "breakdown_limit": 15
+          }
+        }
+      }
+    }
+  ]
+}

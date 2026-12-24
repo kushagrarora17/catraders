@@ -76,11 +76,11 @@ export async function getInquiry(db: Database, reference: string) {
   return publicInquiry;
 }
 
-/** Sets the status and returns the previous one, or null if there's no such request. */
+/** Sets the status and returns the request as it was before, or null if there's no such request. */
 export async function setRequestStatus(db: Database, kind: "quote" | "inquiry", reference: string, status: Status) {
   if (kind === "quote") {
     const [current] = await db
-      .select({ status: quoteRequests.status })
+      .select({ status: quoteRequests.status, createdAt: quoteRequests.createdAt, email: quoteRequests.customerEmail })
       .from(quoteRequests)
       .where(eq(quoteRequests.referenceNumber, reference))
       .limit(1);
@@ -88,11 +88,11 @@ export async function setRequestStatus(db: Database, kind: "quote" | "inquiry", 
     if (current.status !== status) {
       await db.update(quoteRequests).set({ status }).where(eq(quoteRequests.referenceNumber, reference));
     }
-    return current.status;
+    return current;
   }
 
   const [current] = await db
-    .select({ status: inquiries.status })
+    .select({ status: inquiries.status, createdAt: inquiries.createdAt, email: inquiries.email })
     .from(inquiries)
     .where(eq(inquiries.referenceNumber, reference))
     .limit(1);
@@ -100,5 +100,5 @@ export async function setRequestStatus(db: Database, kind: "quote" | "inquiry", 
   if (current.status !== status) {
     await db.update(inquiries).set({ status }).where(eq(inquiries.referenceNumber, reference));
   }
-  return current.status;
+  return current;
 }
