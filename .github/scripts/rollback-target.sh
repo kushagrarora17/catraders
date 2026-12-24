@@ -70,10 +70,11 @@ git merge-base --is-ancestor "$sha" HEAD || stop "$sha is not in the history of 
 # Migrations are never reversed, so the older version has to run on today's schema.
 if [ "$COMPONENT" = web ]; then
   while IFS= read -r file; do
-    # Whole statements on one line each, without comments, so a clause can't hide on the next line.
-    statements=$(sed -E 's/--.*$//' "$file" | tr '\n' ' ' | tr ';' '\n')
+    # Whole statements on one line each, without comments or grants, so a clause can't hide on the next line.
+    statements=$(sed -E 's/--.*$//' "$file" | tr '\n' ' ' |
+      sed -E 's/\b(GRANT|REVOKE)\b[^;]*//Ig' | tr ';' '\n')
     required=$(grep -iE '\bADD +COLUMN\b.*\bNOT +NULL\b' <<< "$statements" | grep -viE '\bDEFAULT\b' || true)
-    if grep -qiE '\b(DROP +(TABLE|COLUMN|TYPE|SCHEMA|DEFAULT)|RENAME|SET +DATA +TYPE|SET +NOT +NULL)\b|\bALTER +COLUMN +[^ ]+ +TYPE\b|^ *TRUNCATE\b' <<< "$statements" ||
+    if grep -qiE '\b(DROP +(TABLE|COLUMN|TYPE|SCHEMA|DEFAULT)|RENAME|SET +DATA +TYPE|SET +NOT +NULL)\b|\bALTER +(COLUMN +)?[^ ]+ +TYPE\b|\bTRUNCATE\b|\bDROP +"' <<< "$statements" ||
        [ -n "$required" ]; then
       stop "$file, applied since $sha, changes the schema in a way the older version may not survive. Recovery needs a separate database plan"
     fi

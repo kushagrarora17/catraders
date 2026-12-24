@@ -150,6 +150,7 @@ evidence studio; accepts studio "$DEPLOY_ID"
 evidence web
 for sql in 'ALTER TABLE "quotes" DROP COLUMN "city";' 'ALTER TABLE "quotes" RENAME TO "rfqs";' \
   'ALTER TABLE "quotes" ALTER COLUMN "city" TYPE integer;' 'TRUNCATE "quotes";' \
+  'ALTER TABLE "quotes" ALTER "city" TYPE integer;' 'ALTER TABLE "quotes" DROP "city";' 'DO $$ BEGIN TRUNCATE "quotes"; END $$;' \
   'ALTER TABLE "quotes" ALTER COLUMN "city" SET NOT NULL;' $'ALTER TABLE "quotes"\n  ADD COLUMN "zip" text\n  NOT NULL;'; do
   commit drizzle/0002.sql "$sql"
   REVIEWED_CHANGE=$(git rev-parse HEAD) refuses web 'separate database plan'
