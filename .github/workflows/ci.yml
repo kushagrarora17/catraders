@@ -238,6 +238,8 @@ jobs:
         run: |
           bash .github/scripts/resolve-deploy-sha.test.sh
           bash .github/scripts/deploy-changes.test.sh
+          bash .github/scripts/deploy-hold.test.sh
+          bash .github/scripts/rollback.test.sh
           bash .github/scripts/warmup-site.test.sh
           bash .github/scripts/postgres-firewall-drift.test.sh
 
@@ -329,6 +331,7 @@ jobs:
     permissions:
       contents: read
       actions: read
+      issues: read
       id-token: write
 
   deploy-studio:
@@ -344,3 +347,4 @@ jobs:
     permissions:
       contents: read
       actions: read
+      issues: read

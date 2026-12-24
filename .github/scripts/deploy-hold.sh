@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+: "${DEPLOY_TARGET:?}"
+: "${REPO:?}"
+: "${GH_TOKEN:?}"
+
+case "$DEPLOY_TARGET" in
+  automotive) components=(web worker) ;;
+  studio) components=(studio) ;;
+  *) echo "Unknown deployment target" >&2; exit 1 ;;
+esac
+[[ "$REPO" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] || exit 1
+
+held=false
+for component in "${components[@]}"; do
+  issues=$(gh api "repos/$REPO/issues?state=all&labels=deploy-hold%3A$component&per_page=100" --jq '.[].number')
+  for issue in $issues; do
+    held=true
+    echo "::warning title=Production deployment held::Issue #$issue holds $component after a rollback. Nothing was deployed. Remove its deploy-hold:$component label to resume, then run the deploy workflow." >&2
+  done
+done
+echo "$held"
