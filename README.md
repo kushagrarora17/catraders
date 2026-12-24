@@ -116,6 +116,7 @@ The web app reads Sanity on the server only, so no CORS origin is needed for it.
 | Script | What it does |
 | --- | --- |
 | `bun run dev` / `build` / `start` | Next.js |
+| `bun run analyze` | Production build that also writes a bundle report to `.next/diagnostics/analyze`. View it with `bunx serve .next/diagnostics/analyze` |
 | `bun run lint` / `typecheck` | ESLint / `tsc` (after `next typegen`) |
 | `bun run test` | `bun test` with `.env.local` loaded. The Postgres integration tests run when `DATABASE_URL` is set. |
 | `bun run test:e2e` | Playwright end-to-end tests (`e2e/`) against a coverage build of the app, a mock Sanity API and the Postgres in `E2E_DATABASE_URL` (default: the local `db:up` container). Fails under 85% line coverage of `src/`; report in `coverage/e2e/index.html`. First run `bunx playwright install chromium`. |
@@ -236,6 +237,7 @@ GitHub Actions:
 
 - **`.github/workflows/ci.yml`** runs on pull requests, on pushes to `main`, and on `workflow_dispatch`:
   - lint, typecheck, migrations and tests against a Postgres service, then the build;
+  - `bun run analyze`, with client asset sizes per route in the job summary and the interactive report in the `bundle-report` artifact (unzip it and open it with `bunx serve <folder>`);
   - a check that `src/server/db/schema.ts` and the committed migrations agree, so a schema change can't merge without its migration;
   - Studio schema validation, the Studio build, and a check that the committed TypeGen output is current;
   - `terraform fmt` and `validate` for both IaC stacks.
