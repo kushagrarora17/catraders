@@ -58,7 +58,7 @@ For an application incident:
 
 **Roll back production** (`.github/workflows/rollback.yml`) puts an earlier delivered version back without rebuilding it. It covers `web`, `worker` (content review) and `studio` one at a time. It never touches the database.
 
-**Choose the target.** Open the last CI (or manual deploy) run on main in which the component worked, and check that it has a `delivery-web`, `delivery-worker` or `delivery-studio` artifact. The run ID is the number in its URL. The workflow only accepts a run from main whose deploy job succeeded, whose record passed its smoke checks, and whose image digest or Netlify deploy still exists. Web and worker records made before this workflow existed have no digest and are refused. Records last as long as the repository's artifact retention setting allows, up to 90 days.
+**Choose the target.** Open the last CI (or manual deploy) run on main in which the component worked, and check that it has a `delivery-web`, `delivery-worker` or `delivery-studio` artifact. The run ID is the number in its URL. The workflow only accepts a run from main whose deploy job succeeded, whose record passed its smoke checks, and whose image digest or Netlify deploy still exists. Web and worker records made before this workflow existed have no digest and are refused. Records expire with the repository's artifact retention setting, which currently caps them at 15 days; raise it to 90 under Settings → Actions → General.
 
 **Run it.** From main, with the component, the run ID, the open incident number and a reason. The reason is published on the incident, so keep customer data out of it. `check_path` optionally checks one page of the affected capability.
 
@@ -68,7 +68,7 @@ gh workflow run rollback.yml -f component=web -f delivery_run_id=123456789 -f in
 
 The workflow then:
 
-1. Stops if a migration added since the target drops, renames or tightens something: recovery needs a database plan (step 5 above). For any other newer change to migrations, app settings or the Studio schema, it stops and lists the files. Review them and run again with the `reviewed_change` value it prints. It compares committed files on main, so also consider anything applied to production by hand.
+1. Stops if a migration added since the target drops or renames something, changes a column's type, truncates a table, or makes a column required: recovery needs a database plan (step 5 above). For any other newer change to migrations, app settings or the Studio schema, it stops and lists the files. Review them, especially new constraints and revoked grants, and run again with the `reviewed_change` value it prints. It compares committed files on main, so also consider anything applied to production by hand.
 2. Adds `deploy-hold:<component>` to the incident. From then on normal deploys of that component are skipped with a warning, and manual ones fail. A `web` or `worker` hold stops both, because one workflow deploys them.
 3. Waits for a deploy that is already running, then switches and verifies. Web must report the target commit on `/api/health` and serve the catalog pages. The worker must run the target package without host errors. Studio must serve `/` and `/structure`.
 4. Comments on the incident with the versions of all three components before and after, the actor, times and results. The same record is in the run summary and the `rollback-<component>` artifact.

@@ -74,7 +74,7 @@ case "$url" in
   https://caelitelube.com/*) echo '<html><a href="/products?category=oils">' > "$out" ;;
   */deploys/*/restore) url=${url%/restore}; echo "${url##*/}" > "$STATE/studio" ;;
   */api/v1/deploys/*)
-    echo "{\"site_id\":\"site\",\"state\":\"ready\",\"context\":\"${CONTEXT:-production}\",\"title\":\"GitHub CI $TARGET_SHA\"}" > "$out" ;;
+    echo "{\"site_id\":\"${DEPLOY_SITE:-site}\",\"state\":\"ready\",\"context\":\"${CONTEXT:-production}\",\"title\":\"GitHub CI ${DEPLOY_SHA:-$TARGET_SHA}\"}" > "$out" ;;
   */api/v1/sites/site) echo "{\"published_deploy\":{\"id\":\"$(cat "$STATE/studio")\",\"locked\":false}}" > "$out" ;;
   https://sanity.caelitelube.com/*) echo '<html>studio' > "$out" ;;
   *) echo "unexpected curl $url" >&2; exit 1 ;;
@@ -149,13 +149,19 @@ evidence studio; accepts studio "$DEPLOY_ID"
 # A breaking migration can't be confirmed away.
 evidence web
 for sql in 'ALTER TABLE "quotes" DROP COLUMN "city";' 'ALTER TABLE "quotes" RENAME TO "rfqs";' \
+  'ALTER TABLE "quotes" ALTER COLUMN "city" TYPE integer;' 'TRUNCATE "quotes";' \
   'ALTER TABLE "quotes" ALTER COLUMN "city" SET NOT NULL;' $'ALTER TABLE "quotes"\n  ADD COLUMN "zip" text\n  NOT NULL;'; do
   commit drizzle/0002.sql "$sql"
   REVIEWED_CHANGE=$(git rev-parse HEAD) refuses web 'separate database plan'
   git reset -q --hard "$newest"
 done
-commit drizzle/0002.sql $'-- DROP TABLE is only mentioned\nALTER TABLE "quotes" ADD COLUMN "n" integer DEFAULT 0 NOT NULL;'
+commit drizzle/0002.sql $'-- DROP TABLE is only mentioned\nREVOKE UPDATE, DELETE, TRUNCATE ON "quotes" FROM app;\nALTER TABLE "quotes" ADD COLUMN "n" integer DEFAULT 0 NOT NULL;'
 REVIEWED_CHANGE=$(git rev-parse HEAD) accepts web "reg.io/automotive-site@$DIGEST"
+
+# The web queues the jobs that the worker reads, so their shared format matters to both.
+commit src/server/content-review/queue.ts changed
+refuses web "reviewed_change=$(git rev-parse HEAD)"
+evidence worker; refuses worker "reviewed_change=$(git rev-parse HEAD)"
 
 # ── Rollback of each component ───────────────────────────────────────────
 export RESOURCE_GROUP=rg WEBAPP_NAME=web REVIEW_FUNCTION_APP=worker NETLIFY_SITE_ID=site NETLIFY_AUTH_TOKEN=token
@@ -186,6 +192,8 @@ breaks() { # step message
 }
 rolls_back studio "$DEPLOY_ID" "$DEPLOY_ID"
 CONTEXT=deploy-preview breaks check 'not a retained production deploy'
+DEPLOY_SITE=other breaks check 'not a retained production deploy'
+DEPLOY_SHA=other breaks check 'not a retained production deploy'
 rolls_back worker "reg.io/content-review-worker@$DIGEST" "$GOOD"
 HOST_STATE=Error breaks verify 'never ran'
 TARGET_SHA=other breaks apply 'stored package is not'

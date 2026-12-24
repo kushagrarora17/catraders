@@ -145,6 +145,19 @@ jobs:
             echo "publish=true" >> "$GITHUB_OUTPUT"
           fi
 
+      # "Re-run failed jobs" reuses the first job's result, so look for a hold again here.
+      - name: Check again for a rollback hold
+        if: steps.current.outputs.publish == 'true'
+        working-directory: .
+        env:
+          DEPLOY_TARGET: studio
+          REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          held=$(bash .github/scripts/deploy-hold.sh)
+          [ "$held" = false ]
+
       - name: Check deployment credentials
         if: steps.current.outputs.publish == 'true'
         env:

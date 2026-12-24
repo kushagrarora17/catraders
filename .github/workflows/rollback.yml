@@ -27,7 +27,7 @@ on:
         required: true
         type: string
       check_path:
-        description: Optional page of the affected capability to check afterwards, for example /contact
+        description: Optional page of the affected capability to check afterwards, for example /contact (web and studio only)
         required: false
         type: string
       reviewed_change:
@@ -73,6 +73,7 @@ jobs:
           path_pattern='^/([A-Za-z0-9_-][A-Za-z0-9/_.?=&%-]*)?$'
           [[ -z "$CHECK_PATH" || "$CHECK_PATH" =~ $path_pattern ]] ||
             { echo "::error::check_path must be a path such as /contact"; exit 1; }
+          [[ -z "$CHECK_PATH" || "$COMPONENT" != worker ]] || { echo "::error::The worker has no pages; leave check_path empty"; exit 1; }
           open=$(gh api "repos/$REPO/issues/$INCIDENT" --jq '.state == "open" and .pull_request == null')
           [ "$open" = true ] ||
             { echo "::error::#$INCIDENT is not an open issue"; exit 1; }
@@ -195,7 +196,7 @@ jobs:
               before:$before,after:$after,actor:$actor,reason:$reason,incident:$incident,run:$run,
               started_at:$started,finished_at:$finished,switch:$applied,
               smoke_checks:(if $verified == "success" then "passed" elif $verified == "skipped" then "not run" else "failed" end),
-              checked_path:$check_path,acceptance_verification:"pending"}')
+              requested_check_path:$check_path,acceptance_verification:"pending"}')
           echo "$record" > "$RUNNER_TEMP/rollback-$COMPONENT.json"
           echo "record=$record" >> "$GITHUB_OUTPUT"
           {

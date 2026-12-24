@@ -15,7 +15,7 @@ stop() { echo "::error title=Rollback stopped::$*" >&2; exit 1; }
 case "$COMPONENT" in
   web)
     workflow=azure-deploy.yml; jobs='["build-and-deploy","deploy-azure / build-and-deploy"]'
-    repository=automotive-site; contract=(drizzle db iac/app/web_app.tf studio/schemaTypes) ;;
+    repository=automotive-site; contract=(drizzle db iac/app/web_app.tf src/server/content-review/queue.ts studio/schemaTypes) ;;
   worker)
     workflow=azure-deploy.yml; jobs='["build-and-deploy","deploy-azure / build-and-deploy"]'
     repository=content-review-worker
@@ -73,7 +73,7 @@ if [ "$COMPONENT" = web ]; then
     # Whole statements on one line each, without comments, so a clause can't hide on the next line.
     statements=$(sed -E 's/--.*$//' "$file" | tr '\n' ' ' | tr ';' '\n')
     required=$(grep -iE '\bADD +COLUMN\b.*\bNOT +NULL\b' <<< "$statements" | grep -viE '\bDEFAULT\b' || true)
-    if grep -qiE '\b(DROP +(TABLE|COLUMN|TYPE|SCHEMA|DEFAULT)|RENAME|TRUNCATE|SET +DATA +TYPE|SET +NOT +NULL)\b' <<< "$statements" ||
+    if grep -qiE '\b(DROP +(TABLE|COLUMN|TYPE|SCHEMA|DEFAULT)|RENAME|SET +DATA +TYPE|SET +NOT +NULL)\b|\bALTER +COLUMN +[^ ]+ +TYPE\b|^ *TRUNCATE\b' <<< "$statements" ||
        [ -n "$required" ]; then
       stop "$file, applied since $sha, changes the schema in a way the older version may not survive. Recovery needs a separate database plan"
     fi

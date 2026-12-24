@@ -105,6 +105,7 @@ jobs:
     permissions:
       id-token: write
       contents: read
+      issues: read
     # Must match the federated credential subject in iac/app/github.tf.
     environment:
       name: production
@@ -176,6 +177,17 @@ jobs:
           docker push "$WORKER_IMAGE"
           digest=$(bash .github/scripts/image-digest.sh "$WORKER_IMAGE")
           echo "digest=$digest" >> "$GITHUB_OUTPUT"
+
+      # "Re-run failed jobs" reuses the first job's result, so look for a hold again here.
+      - name: Check again for a rollback hold
+        env:
+          DEPLOY_TARGET: automotive
+          REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          held=$(bash .github/scripts/deploy-hold.sh)
+          [ "$held" = false ]
 
       # The Postgres server only accepts listed IPs, so open a rule for this runner, migrate, and
       # close it again. The rule is named per run; any left behind by a cancelled run is removed first.
