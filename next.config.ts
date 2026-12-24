@@ -10,13 +10,16 @@ const nextConfig: NextConfig = {
   // React Compiler rewrites sources before mapping them, duplicating client files in V8 reports.
   reactCompiler: !coverage,
   typedRoutes: true,
-  ...(coverage && {
-    productionBrowserSourceMaps: true,
-    experimental: { serverSourceMaps: true, serverMinification: false, turbopackMinify: false },
-  }),
+  ...(coverage && { productionBrowserSourceMaps: true }),
+  experimental: {
+    // Decode images in sandboxed worker processes with memory-safe decoders instead of sharp.
+    imgOptSafeMode: true,
+    ...(coverage && { serverSourceMaps: true, serverMinification: false, turbopackMinify: false }),
+  },
   images: {
     remotePatterns: [{ protocol: "https", hostname: "cdn.sanity.io", pathname: "/images/**" }],
-    formats: ["image/avif", "image/webp"],
+    // imgOptSafeMode cannot encode AVIF.
+    formats: ["image/webp"],
     // Sanity asset URLs are content-addressed, so optimized variants never go stale.
     minimumCacheTTL: 31536000,
   },
