@@ -1,19 +1,23 @@
 import { spawn } from "node:child_process";
 import { once } from "node:events";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
 import { RAW_SERVER_DIR } from "./coverage";
 import { APP_PORT, appEnv } from "./env";
 
-export const nextArgs = [
+export const APP_DIR = join(tmpdir(), "catraders-e2e-app");
+
+const preloads = [
   "--import", `${process.cwd()}/e2e/flush-coverage.mjs`,
   "--import", `${process.cwd()}/e2e/turnstile-mock.mjs`,
-  "node_modules/next/dist/bin/next",
 ];
+export const nextArgs = [...preloads, "node_modules/next/dist/bin/next"];
 export const nextEnv = { ...process.env, ...appEnv, NODE_OPTIONS: "" };
 
 /** A real app process, with unchanged production quotas and no HTTP reset/bypass endpoint. */
 export function startApp() {
-  const child = spawn("node", [...nextArgs, "start", "-p", String(APP_PORT)], {
-    env: { ...nextEnv, NODE_V8_COVERAGE: RAW_SERVER_DIR },
+  const child = spawn("node", [...preloads, join(APP_DIR, "server.js")], {
+    env: { ...nextEnv, PORT: String(APP_PORT), HOSTNAME: "0.0.0.0", NODE_V8_COVERAGE: resolve(RAW_SERVER_DIR) },
     stdio: ["ignore", "inherit", "inherit"],
   });
   return {

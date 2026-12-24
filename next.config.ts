@@ -12,6 +12,7 @@ const nextConfig: NextConfig = {
   typedRoutes: true,
   ...(coverage && {
     productionBrowserSourceMaps: true,
+    typescript: { ignoreBuildErrors: true },
     experimental: { serverSourceMaps: true, serverMinification: false, turbopackMinify: false },
   }),
   images: {

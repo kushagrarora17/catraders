@@ -22,7 +22,7 @@ export const appEnv: Record<string, string> = {
   CONTENT_REVIEW_QUEUE_URL: "",
   CONTENT_REVIEW_MODEL: "e2e-model",
   AZURE_OPENAI_ENDPOINT: "",
-  // next start -p uses this same port. MCP cache flushes call back to it.
+  // The standalone server listens on this port. MCP cache flushes call back to it.
   PORT: String(APP_PORT),
   SITE_URL,
   TURNSTILE_SITE_KEY: "e2e-site-key",

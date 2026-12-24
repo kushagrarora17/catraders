@@ -1,9 +1,10 @@
 import { execFileSync } from "node:child_process";
-import { rmSync } from "node:fs";
+import { cpSync, existsSync, rmSync, statSync } from "node:fs";
+import { join } from "node:path";
 import { Pool } from "pg";
 import { COVERAGE_DIR, RAW_BUILD_DIR } from "./coverage";
 import { appEnv, MCP_TEST_OPERATOR_EMAIL } from "./env";
-import { nextArgs, nextEnv } from "./app-server";
+import { APP_DIR, nextArgs, nextEnv } from "./app-server";
 
 // Runs after the mock server starts; build once, then fixtures own the app processes.
 // Raw V8 directories are cleared by `bun run test:e2e` beforehand.
@@ -35,4 +36,13 @@ export default async function globalSetup() {
       timeout: 300_000,
     });
   }
+
+  rmSync(APP_DIR, { recursive: true, force: true });
+  cpSync(".next/standalone", APP_DIR, { recursive: true, verbatimSymlinks: true });
+  if (existsSync("public")) cpSync("public", join(APP_DIR, "public"), { recursive: true });
+  cpSync(".next/static", join(APP_DIR, ".next/static"), { recursive: true });
+  cpSync(".next/server", join(APP_DIR, ".next/server"), {
+    recursive: true,
+    filter: (source) => statSync(source).isDirectory() || source.endsWith(".map"),
+  });
 }

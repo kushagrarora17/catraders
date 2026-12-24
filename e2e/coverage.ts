@@ -2,7 +2,7 @@ import type { CoverageReportOptions } from "monocart-coverage-reports";
 
 // V8 coverage from three places is merged into one report over src/:
 //   - the `next build` processes (prerendered pages run their server code at build time),
-//   - the `next start` server process,
+//   - the standalone server process,
 //   - the browser (Chromium's JS coverage, collected per test by the fixture in ./test.ts).
 export const COVERAGE_DIR = "coverage/e2e";
 export const RAW_BUILD_DIR = "coverage/e2e-raw/build";
