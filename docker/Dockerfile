@@ -46,6 +46,10 @@ COPY --from=builder /app/public ./public
 COPY --from=builder --chown=nextjs:nodejs /app/.next/standalone ./
 COPY --from=builder --chown=nextjs:nodejs /app/.next/static ./.next/static
 
+# The commit this image was built from; /api/health reports it so a rollback can be verified.
+ARG RELEASE_SHA
+ENV RELEASE_SHA=${RELEASE_SHA}
+
 USER nextjs
 EXPOSE 3000
 ENV PORT=3000

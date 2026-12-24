@@ -4,6 +4,7 @@ name: Deploy Next.js Automotive App to Azure
 # GitHub OIDC (no stored secrets); infrastructure comes from iac/app.
 #
 # CI calls this workflow after validating the main commit. Manual dispatch remains available.
+# After a rollback (rollback.yml) nothing deploys until the hold on the incident is lifted.
 #
 # Order: build and push the image (no side effects) -> run database migrations -> deploy -> warm the public site.
 # A failed migration stops the run before the site is touched. Migrations are forward-only, so
@@ -22,6 +23,7 @@ on:
 permissions:
   contents: read
   actions: read
+  issues: read
 
 concurrency:
   group: deploy-production
@@ -38,6 +40,7 @@ jobs:
     outputs:
       sha: ${{ steps.pick.outputs.sha }}
       changed: ${{ steps.changes.outputs.changed }}
+      held: ${{ steps.hold.outputs.held }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -63,6 +66,23 @@ jobs:
             echo "Deploying $sha"
           fi
 
+      - name: Check for a rollback hold
+        id: hold
+        env:
+          DEPLOY_TARGET: automotive
+          REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          AUTOMATIC: ${{ inputs.automatic }}
+        run: |
+          set -euo pipefail
+          held=$(bash .github/scripts/deploy-hold.sh)
+          echo "held=$held" >> "$GITHUB_OUTPUT"
+          if [ "$held" = true ]; then
+            echo '### Production deployment held after a rollback; nothing was deployed' >> "$GITHUB_STEP_SUMMARY"
+            # Someone who starts a deploy by hand expects one, so don't report success.
+            [ "$AUTOMATIC" = true ] || exit 1
+          fi
+
       - name: Check changes since the last successful deployment
         if: steps.pick.outputs.sha != ''
         id: changes
@@ -80,7 +100,7 @@ jobs:
 
   build-and-deploy:
     needs: resolve-sha
-    if: needs.resolve-sha.result == 'success' && needs.resolve-sha.outputs.sha != '' && needs.resolve-sha.outputs.changed == 'true'
+    if: needs.resolve-sha.result == 'success' && needs.resolve-sha.outputs.sha != '' && needs.resolve-sha.outputs.changed == 'true' && needs.resolve-sha.outputs.held == 'false'
     runs-on: ubuntu-latest
     permissions:
       id-token: write
@@ -91,6 +111,8 @@ jobs:
       url: https://caelitelube.com
     env:
       IMAGE: ${{ vars.ACR_LOGIN_SERVER }}/automotive-site:${{ needs.resolve-sha.outputs.sha }}
+      WORKER_IMAGE: ${{ vars.ACR_LOGIN_SERVER }}/content-review-worker:${{ needs.resolve-sha.outputs.sha }}
+      RELEASE_SHA: ${{ needs.resolve-sha.outputs.sha }}
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v7
@@ -114,6 +136,7 @@ jobs:
           bun run review:build
           cd workers/content-review/dist
           bun install --production
+          jq -n --arg sha "$RELEASE_SHA" '{sha:$sha}' > release.json
           zip -qr ../deploy.zip .
 
       # IDs are `production` environment secrets so they're masked in public logs.
@@ -128,6 +151,7 @@ jobs:
         run: az acr login --name "${{ vars.ACR_NAME }}"
 
       - name: Build and Push Docker Image
+        id: image
         env:
           # Optional repo variable for a custom domain; defaults to the web app's hostname.
           SITE_URL: ${{ vars.SITE_URL || format('https://{0}.azurewebsites.net', vars.AZURE_WEBAPP_NAME) }}
@@ -135,9 +159,23 @@ jobs:
           NEXT_PUBLIC_POSTHOG_HOST: ${{ vars.NEXT_PUBLIC_POSTHOG_HOST || 'https://m.caelitelube.com' }}
         run: |
           docker build -f docker/Dockerfile --build-arg SITE_URL="$SITE_URL" \
+            --build-arg RELEASE_SHA="$RELEASE_SHA" \
             --build-arg NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN="$NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN" \
             --build-arg NEXT_PUBLIC_POSTHOG_HOST="$NEXT_PUBLIC_POSTHOG_HOST" -t "$IMAGE" .
           docker push "$IMAGE"
+          digest=$(bash .github/scripts/image-digest.sh "$IMAGE")
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+
+      # The registry keeps the exact package, so a rollback can redeploy it without a rebuild.
+      - name: Preserve the content review worker package
+        id: worker-image
+        if: vars.AZURE_REVIEW_FUNCTION_APP != ''
+        run: |
+          set -euo pipefail
+          printf 'FROM scratch\nCOPY deploy.zip /deploy.zip\n' | docker build -f - -t "$WORKER_IMAGE" workers/content-review
+          docker push "$WORKER_IMAGE"
+          digest=$(bash .github/scripts/image-digest.sh "$WORKER_IMAGE")
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
 
       # The Postgres server only accepts listed IPs, so open a rule for this runner, migrate, and
       # close it again. The rule is named per run; any left behind by a cancelled run is removed first.
@@ -215,18 +253,56 @@ jobs:
           ORIGIN: https://caelitelube.com
         run: bash .github/scripts/warmup-site.sh
 
+      # Doesn't fail the deploy, but a worker that fails here can't be a rollback target.
+      - name: Verify the content review worker
+        id: worker-check
+        if: vars.AZURE_REVIEW_FUNCTION_APP != ''
+        continue-on-error: true
+        timeout-minutes: 10
+        env:
+          COMPONENT: worker
+          TARGET_SHA: ${{ env.RELEASE_SHA }}
+          TARGET_REFERENCE: ${{ env.WORKER_IMAGE }}
+          RESOURCE_GROUP: ${{ vars.AZURE_RESOURCE_GROUP }}
+          REVIEW_FUNCTION_APP: ${{ vars.AZURE_REVIEW_FUNCTION_APP }}
+          VERIFY_ATTEMPTS: "18"
+        run: bash .github/scripts/production-component.sh verify
+
+      - name: Record worker delivery evidence
+        if: vars.AZURE_REVIEW_FUNCTION_APP != ''
+        env:
+          DIGEST: ${{ steps.worker-image.outputs.digest }}
+          CHECK: ${{ steps.worker-check.outcome }}
+        run: |
+          jq -n --arg sha "$RELEASE_SHA" --arg image "$WORKER_IMAGE" --arg digest "$DIGEST" --arg check "$CHECK" \
+            --arg run "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" \
+            '{component:"worker",sha:$sha,image:$image,digest:$digest,run:$run,smoke_checks:(if $check == "success" then "passed" else "failed" end),acceptance_verification:"pending"}' \
+            > "$RUNNER_TEMP/delivery-worker.json"
+          {
+            echo '### Content review worker delivery'
+            echo "Package: \`$WORKER_IMAGE@$DIGEST\`"
+            echo "Worker check: $CHECK"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v7
+        if: vars.AZURE_REVIEW_FUNCTION_APP != ''
+        with:
+          name: delivery-worker
+          path: ${{ runner.temp }}/delivery-worker.json
+          retention-days: 90
+
       - name: Record delivery evidence
         env:
-          RELEASE_SHA: ${{ needs.resolve-sha.outputs.sha }}
+          DIGEST: ${{ steps.image.outputs.digest }}
         run: |
-          jq -n --arg sha "$RELEASE_SHA" --arg image "$IMAGE" \
+          jq -n --arg sha "$RELEASE_SHA" --arg image "$IMAGE" --arg digest "$DIGEST" \
             --arg run "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" \
-            '{component:"web",sha:$sha,image:$image,url:"https://caelitelube.com",run:$run,smoke_checks:"passed",acceptance_verification:"pending"}' \
+            '{component:"web",sha:$sha,image:$image,digest:$digest,url:"https://caelitelube.com",run:$run,smoke_checks:"passed",acceptance_verification:"pending"}' \
             > "$RUNNER_TEMP/delivery-web.json"
           {
             echo '### Web delivery'
             echo "Commit: [$RELEASE_SHA]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/commit/$RELEASE_SHA)"
-            echo "Image: \`$IMAGE\`"
+            echo "Image: \`$IMAGE@$DIGEST\`"
             echo 'URL: https://caelitelube.com'
             echo 'Smoke checks passed. Issue acceptance verification remains manual.'
           } >> "$GITHUB_STEP_SUMMARY"
