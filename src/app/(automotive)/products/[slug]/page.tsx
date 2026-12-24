@@ -5,7 +5,8 @@ import Image from "next/image";
 import { notFound } from "next/navigation";
 import { PortableText } from "@portabletext/react";
 import { Container } from "@/components/ui/container";
-import { getProduct } from "@/features/catalog/api";
+import { getProduct, getSitemapEntries } from "@/features/catalog/api";
+import { prerenderedSlug } from "@/features/catalog/static-params";
 import { groupAttributeValues } from "@/features/catalog/attributes";
 import { Breadcrumbs } from "@/features/catalog/components/Breadcrumbs";
 import { StockBadge } from "@/features/catalog/components/StockBadge";
@@ -34,10 +35,16 @@ function metadataImages(product: Product) {
   return {images: [{url: urlFor(image).width(1200).url(), alt: imageAlt(image, product.title)}]};
 }
 
-// Render product pages on first request, then serve them from the ISR cache
-// until the Sanity webhook revalidates the catalog tag.
-export function generateStaticParams() {
-  return [];
+// The build fails if this page starts to need request data or an uncached read.
+// fallow-ignore-next-line unused-export -- Next.js route segment config.
+export const ensureStatic = "navigation";
+// Links load the whole page ahead of the click (pagePrefetch), so there is no placeholder to show.
+export const instant = false;
+
+// Other products render on their first request, then stay in the ISR cache until the Sanity
+// webhook expires the catalog tag.
+export async function generateStaticParams() {
+  return prerenderedSlug(await getSitemapEntries());
 }
 
 export async function generateMetadata({ params }: PageProps<"/products/[slug]">): Promise<Metadata> {

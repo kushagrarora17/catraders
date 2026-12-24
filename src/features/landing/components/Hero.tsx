@@ -3,7 +3,7 @@ import { getLandingLinks } from "@/features/catalog/api";
 import { buttonVariants } from "@/components/ui/button";
 import { Container } from "@/components/ui/container";
 import { Eyebrow } from "@/components/ui/section-heading";
-import { CONTACT_HREF } from "@/features/site/nav";
+import { categoryHref, CONTACT_HREF, pagePrefetch } from "@/features/site/nav";
 import { Icon, type IconName } from "./icons";
 
 const STATS = [
@@ -64,26 +64,30 @@ export async function Hero() {
         </div>
 
         <ul aria-label="Product categories" className="grid gap-4 sm:grid-cols-2 lg:grid-cols-1">
-          {CATEGORIES.map((cat, i) => (
-            <li
-              key={cat.title}
-              style={{ animationDelay: `${(i + 1) * 100}ms` }}
-              className="motion-safe:animate-slide-in lg:even:ml-8"
-            >
-              <Link
-                href={links.categories.some((category) => category.slug === cat.slug) ? `/categories/${cat.slug}` : `/products?category=${cat.slug}`}
-                className="flex items-center gap-5 border border-primary/20 bg-card p-5 transition-[border-color,translate] duration-300 hover:border-primary motion-safe:hover:translate-x-1.5"
+          {CATEGORIES.map((cat, i) => {
+            const href = categoryHref(cat.slug, links.categories);
+            return (
+              <li
+                key={cat.title}
+                style={{ animationDelay: `${(i + 1) * 100}ms` }}
+                className="motion-safe:animate-slide-in lg:even:ml-8"
               >
-                <span className="grid size-12 shrink-0 place-items-center bg-primary/10 text-highlight">
-                  <Icon name={cat.icon} />
-                </span>
-                <div>
-                  <p className="font-heading text-lg font-bold uppercase tracking-wide text-foreground">{cat.title}</p>
-                  <p className="text-sm text-muted-foreground">{cat.brands}</p>
-                </div>
-              </Link>
-            </li>
-          ))}
+                <Link
+                  href={href}
+                  prefetch={pagePrefetch(href)}
+                  className="flex items-center gap-5 border border-primary/20 bg-card p-5 transition-[border-color,translate] duration-300 hover:border-primary motion-safe:hover:translate-x-1.5"
+                >
+                  <span className="grid size-12 shrink-0 place-items-center bg-primary/10 text-highlight">
+                    <Icon name={cat.icon} />
+                  </span>
+                  <div>
+                    <p className="font-heading text-lg font-bold uppercase tracking-wide text-foreground">{cat.title}</p>
+                    <p className="text-sm text-muted-foreground">{cat.brands}</p>
+                  </div>
+                </Link>
+              </li>
+            );
+          })}
         </ul>
       </Container>
     </section>

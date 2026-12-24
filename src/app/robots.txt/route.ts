@@ -1,7 +1,5 @@
 import { getSiteUrl } from "@/features/site/url";
 
-export const dynamic = "force-static";
-
 export function GET() {
   return new Response(
     `User-Agent: *

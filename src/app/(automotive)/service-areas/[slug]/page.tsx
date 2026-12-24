@@ -2,6 +2,7 @@ import { notFound } from "next/navigation";
 import { Container } from "@/components/ui/container";
 import { getCityLanding } from "@/features/landing/api";
 import { getLandingLinks } from "@/features/catalog/api";
+import { prerenderedSlug } from "@/features/catalog/static-params";
 import { Breadcrumbs } from "@/features/catalog/components/Breadcrumbs";
 import {
   EditorialBody,
@@ -10,8 +11,14 @@ import {
   landingMetadata,
 } from "@/features/seo/content";
 
-export function generateStaticParams() {
-  return [];
+// The build fails if this page starts to need request data or an uncached read.
+// fallow-ignore-next-line unused-export -- Next.js route segment config.
+export const ensureStatic = "navigation";
+// Links load the whole page ahead of the click (pagePrefetch), so there is no placeholder to show.
+export const instant = false;
+
+export async function generateStaticParams() {
+  return prerenderedSlug((await getLandingLinks()).cities);
 }
 
 export async function generateMetadata({

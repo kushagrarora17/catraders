@@ -1,15 +1,22 @@
+import { cacheLife } from "next/cache";
 import Link from "next/link";
 import { getLandingLinks } from "@/features/catalog/api";
 import { getTestimonials } from "@/features/landing/api";
 import { Container } from "@/components/ui/container";
 import { BUSINESS_NAME, PARENT_COMPANY_NAME, DESCRIPTION, EMAIL, PHONE_DISPLAY, PHONE_E164 } from "../contact";
-import { getNavLinks, PRODUCT_LINKS, CONTACT_HREF } from "../nav";
+import { categoryHref, getNavLinks, pagePrefetch, PRODUCT_LINKS, CONTACT_HREF } from "../nav";
 import { Logo } from "./Logo";
 
 const linkClass = "text-sm text-muted-foreground transition-colors hover:text-highlight";
 
+async function getCopyrightYear() {
+  "use cache";
+  cacheLife("max");
+  return new Date().getFullYear();
+}
+
 export async function SiteFooter() {
-  const [links, testimonials] = await Promise.all([getLandingLinks(), getTestimonials()]);
+  const [links, testimonials, year] = await Promise.all([getLandingLinks(), getTestimonials(), getCopyrightYear()]);
   return (
     <footer className="border-t-3 border-primary bg-background">
       <Container className="grid gap-10 py-14 md:grid-cols-4">
@@ -42,20 +49,23 @@ export async function SiteFooter() {
             Products
           </h2>
           <ul className="flex flex-col gap-2.5">
-            {PRODUCT_LINKS.map(({ label, slug }) => (
-              <li key={slug}>
-                <Link href={links.categories.some((category) => category.slug === slug) ? `/categories/${slug}` : `/products?category=${slug}`} className={linkClass}>
-                  {label}
-                </Link>
-              </li>
-            ))}
+            {PRODUCT_LINKS.map(({ label, slug }) => {
+              const href = categoryHref(slug, links.categories);
+              return (
+                <li key={slug}>
+                  <Link href={href} prefetch={pagePrefetch(href)} className={linkClass}>
+                    {label}
+                  </Link>
+                </li>
+              );
+            })}
           </ul>
         </nav>
       </Container>
       <div className="border-t border-border">
         <Container className="flex flex-col gap-3 py-6 text-sm text-muted-foreground sm:flex-row sm:items-center sm:justify-between">
           <p>
-            © {new Date().getFullYear()} <span className="text-highlight">{BUSINESS_NAME}</span>. All rights reserved.
+            © {year} <span className="text-highlight">{BUSINESS_NAME}</span>. All rights reserved.
             B2B Wholesale Only.
           </p>
           <p className="flex flex-wrap gap-x-4 gap-y-1">

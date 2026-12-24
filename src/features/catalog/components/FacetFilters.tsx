@@ -2,7 +2,7 @@
 
 import type { Route } from "next";
 import Link from "next/link";
-import { useId, useRef, useState } from "react";
+import { useId, useLayoutEffect, useRef, useState } from "react";
 import type { FACETS_QUERY_RESULT } from "@/sanity/types";
 import { catalogFilterParams as filterParams, type CatalogFilters } from "../filters";
 
@@ -141,6 +141,13 @@ export function FacetFilters(props: Props) {
   const titleId = useId();
   const count = Number(props.filters.available) + Object.values(props.filters.attributes).reduce((total, values) => total + values.length, 0);
   const title = filterTitle(count);
+
+  // Next keeps recent pages mounted but hidden, so don't come back to an open drawer.
+  useLayoutEffect(() => {
+    const drawer = dialog.current;
+    return () => drawer?.close();
+  }, []);
+
   return (
     <>
       <div className="sticky top-[calc(var(--header-height)+1rem)] hidden max-h-[calc(100dvh-var(--header-height)-2rem)] flex-col overflow-hidden rounded-xs border border-border bg-background md:flex">

@@ -8,6 +8,7 @@ import {
   PHONE_E164,
   BUSINESS_NAME,
 } from "@/features/site/contact";
+import { pagePrefetch } from "@/features/site/nav";
 import { getSiteUrl } from "@/features/site/url";
 
 type EditorialContent = NonNullable<
@@ -237,6 +238,7 @@ export function LandingLinks({
           <li key={item.href}>
             <Link
               href={item.href as Route}
+              prefetch={pagePrefetch(item.href)}
               className="block h-full border border-border p-4 font-semibold hover:border-primary hover:text-highlight"
             >
               {item.title}

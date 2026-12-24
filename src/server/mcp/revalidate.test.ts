@@ -5,6 +5,8 @@ mock.module("server-only", () => ({}));
 
 const revalidated: unknown[][] = [];
 mock.module("next/cache", () => ({
+  cacheLife: () => {},
+  cacheTag: () => {},
   revalidateTag: (...args: unknown[]) => {
     revalidated.push(args);
   },

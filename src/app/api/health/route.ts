@@ -1,8 +1,8 @@
-import { NextResponse } from "next/server";
-
-export const dynamic = "force-dynamic";
+import { connection, NextResponse } from "next/server";
 
 /** Liveness probe for Azure App Service / Container Apps. */
-export function GET() {
+export async function GET() {
+  // Without this the response would be prerendered at build time.
+  await connection();
   return NextResponse.json({ status: "ok" });
 }

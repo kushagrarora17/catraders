@@ -1,6 +1,6 @@
 "use client";
 
-import { type FormEvent, useRef, useState } from "react";
+import { type FormEvent, useLayoutEffect, useRef, useState } from "react";
 import { useFormAnalytics } from "@/lib/useFormAnalytics";
 import { Turnstile } from "@/components/Turnstile";
 import { Button } from "@/components/ui/button";
@@ -89,6 +89,9 @@ export function InquiryForm({ cities, turnstileSiteKey }: { cities: string[]; tu
   const [pending, setPending] = useState(false);
   const [otherCity, setOtherCity] = useState(false);
   const cityOptions = [...cities].sort((a, b) => a.localeCompare(b, "en-CA"));
+
+  // Next keeps recent pages mounted but hidden; drafts survive that, an old confirmation shouldn't.
+  useLayoutEffect(() => () => setReference(null), []);
 
   const issueFor = (path: string) => issues.find((i) => i.path === path)?.message;
 

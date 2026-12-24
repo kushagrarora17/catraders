@@ -10,6 +10,8 @@ const nextConfig: NextConfig = {
   // React Compiler rewrites sources before mapping them, duplicating client files in V8 reports.
   reactCompiler: !coverage,
   typedRoutes: true,
+  cacheComponents: true,
+  partialPrefetching: true,
   ...(coverage && {
     productionBrowserSourceMaps: true,
     experimental: { serverSourceMaps: true, serverMinification: false, turbopackMinify: false },

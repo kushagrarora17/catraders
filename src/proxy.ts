@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import TurndownService from "turndown";
+import { NO_CONTENT_SLUG } from "@/features/catalog/static-params";
 import { getSiteUrl } from "@/features/site/url";
 
 function quality(accept: string, type: string) {
@@ -25,7 +26,42 @@ function requestsMarkdown(request: NextRequest, accept: string) {
 
 const isHtml = (response: Response) => response.ok && response.headers.get("Content-Type")?.includes("text/html");
 
+const checkedCatalogQuery = ({ pathname, searchParams }: NextRequest["nextUrl"]) =>
+  pathname === "/products" && ["category", "page"].some((name) => searchParams.has(name));
+
+const loopbackPort = () => process.env.PORT || "3000";
+
+/**
+ * Unknown categories and out-of-range pages must answer 404. With Cache Components the page can't do
+ * that itself: its response has started with a 200 by the time it reads the query.
+ */
+async function missingCatalogPage(url: NextRequest["nextUrl"]) {
+  if (!checkedCatalogQuery(url)) return false;
+  try {
+    const response = await fetch(`http://127.0.0.1:${loopbackPort()}/api/internal/catalog-page${url.search}`, {
+      cache: "no-store",
+      signal: AbortSignal.timeout(5_000),
+    });
+    return response.status === 404;
+  } catch {
+    // The page still renders its not-found UI with a noindex tag.
+    return false;
+  }
+}
+
 export async function proxy(request: NextRequest) {
+  if (await missingCatalogPage(request.nextUrl)) {
+    // A product page without a product shows the 404 inside the site's header and footer.
+    return NextResponse.rewrite(new URL(`/products/${NO_CONTENT_SLUG}`, request.url), {
+      status: 404,
+      // The same URL works once the category or page exists.
+      headers: { "Cache-Control": "private, no-store" },
+    });
+  }
+  return negotiatedPage(request);
+}
+
+async function negotiatedPage(request: NextRequest) {
   const next = NextResponse.next();
   varyOnAccept(next.headers);
   const accept = acceptedTypes(request);

@@ -1,13 +1,16 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useState } from "react";
 import { useHydrated } from "@/lib/useHydrated";
 import { type AvailabilityResponse, MAX_ITEM_QUANTITY, MAX_QUOTE_ITEMS, quoteItemQuantitySchema } from "../schema";
 import { type QuoteItem, useQuoteStore } from "../store/useQuoteStore";
 import { QuoteForm } from "./QuoteForm";
 
 type Availability = Record<string, { exists: boolean; inStock: boolean }>;
+
+/** A response that arrives after the shopper left and added more must not hide the new cart. */
+const showsConfirmation = (referenceNumber: string | null, items: QuoteItem[]) => referenceNumber && !items.length;
 
 export function QuoteCart({ turnstileSiteKey }: { turnstileSiteKey?: string }) {
   const hydrated = useHydrated();
@@ -18,6 +21,10 @@ export function QuoteCart({ turnstileSiteKey }: { turnstileSiteKey?: string }) {
 
   const [availability, setAvailability] = useState<Availability>({});
   const [referenceNumber, setReferenceNumber] = useState<string | null>(null);
+
+  // Next keeps recent pages mounted but hidden. Without this, coming back with new products would
+  // show the previous confirmation instead of the cart.
+  useLayoutEffect(() => () => setReferenceNumber(null), []);
 
   // Re-check stock whenever the set of products changes; the CMS may have
   // removed a product or changed its stock since it was added.
@@ -35,7 +42,7 @@ export function QuoteCart({ turnstileSiteKey }: { turnstileSiteKey?: string }) {
     return () => controller.abort();
   }, [idsKey, tooManyProducts]);
 
-  if (referenceNumber) {
+  if (showsConfirmation(referenceNumber, items)) {
     return (
       <div className="space-y-2">
         <p>

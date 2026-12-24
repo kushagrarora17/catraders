@@ -1,4 +1,5 @@
 import "server-only";
+import { cacheLife, cacheTag } from "next/cache";
 import { SERVICE_AREA_TAG } from "@/features/landing/api";
 import { SEO_CATEGORY_QUERY, SEO_LINKS_QUERY } from "@/features/seo/queries";
 import type { SEO_CATEGORY_QUERY_RESULT, SEO_LINKS_QUERY_RESULT } from "@/sanity/types";
@@ -29,11 +30,12 @@ import {
 /** Cache tag for all catalog content; revalidated by the Sanity webhook. */
 export const CATALOG_TAG = "automotive-products";
 
-function cachedFetch<T>(query: string, params: Record<string, unknown> = {}) {
-  return client.fetch<T>(query, params, {
-    cache: "force-cache",
-    next: { tags: [CATALOG_TAG] },
-  });
+/** Kept until a tag expires it. The query and its parameters are the cache key. */
+async function cachedFetch<T>(query: string, params: Record<string, unknown> = {}, tags = [CATALOG_TAG]): Promise<T> {
+  "use cache";
+  cacheLife("max");
+  cacheTag(...tags);
+  return client.fetch<T>(query, params);
 }
 
 export function getCategory(slug: string) {
@@ -82,7 +84,5 @@ export function getCategoryLanding(slug: string) {
 }
 
 export function getLandingLinks() {
-  return client.fetch<SEO_LINKS_QUERY_RESULT>(SEO_LINKS_QUERY, {}, {
-    cache: "force-cache", next: { tags: [CATALOG_TAG, SERVICE_AREA_TAG] },
-  });
+  return cachedFetch<SEO_LINKS_QUERY_RESULT>(SEO_LINKS_QUERY, {}, [CATALOG_TAG, SERVICE_AREA_TAG]);
 }

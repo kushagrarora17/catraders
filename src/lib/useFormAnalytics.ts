@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import posthog from "posthog-js";
 import { trackLead } from "@/lib/analytics";
 
@@ -10,6 +10,11 @@ export function useFormAnalytics(formType: "inquiry" | "quote") {
   const formRef = useRef<HTMLFormElement>(null);
   const viewed = useRef(false);
   const started = useRef(false);
+
+  const reset = useCallback(() => {
+    viewed.current = false;
+    started.current = false;
+  }, []);
 
   function capture(event: string, properties: Record<string, unknown> = {}) {
     try {
@@ -37,6 +42,9 @@ export function useFormAnalytics(formType: "inquiry" | "quote") {
     return () => observer.disconnect();
   });
 
+  // Next keeps recent pages mounted but hidden; count each visit to the form separately.
+  useEffect(() => reset, [reset]);
+
   function start() {
     if (!viewed.current) {
       viewed.current = true;
@@ -59,11 +67,6 @@ export function useFormAnalytics(formType: "inquiry" | "quote") {
     } catch {
       return {};
     }
-  }
-
-  function reset() {
-    viewed.current = false;
-    started.current = false;
   }
 
   return { formRef, capture, start, headers, reset, lead: () => trackLead(formType) };

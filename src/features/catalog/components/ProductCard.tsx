@@ -11,7 +11,7 @@ export function ProductCard({ product, eager = false }: { product: Product; eage
   return (
     <article className="flex flex-col gap-2 rounded-xs border border-b-3 border-border p-3 transition-[border-color,box-shadow,translate] duration-250 hover:border-b-primary hover:shadow-xl motion-safe:hover:-translate-y-1">
       <CardImage product={product} eager={eager} />
-      <Link href={`/products/${product.slug}`} className="font-medium hover:text-highlight">
+      <Link href={`/products/${product.slug}`} prefetch={true} className="font-medium hover:text-highlight">
         {product.title}
       </Link>
       <div className="text-xs text-muted-foreground">

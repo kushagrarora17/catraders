@@ -148,11 +148,13 @@ In Azure, Terraform (`iac/app`) sets these as App Settings. The secrets are Key 
 
 ## Caching and revalidation
 
-Catalog reads use `fetch` with `cache: 'force-cache'` and the tag `automotive-products` (see `src/features/catalog/api.ts`). They read from the Sanity API, not the CDN, so a revalidation never re-caches stale CDN data.
+The site uses Next.js Cache Components with Partial Prefetching. Sanity reads are `"use cache"` functions with `cacheLife("max")` and a cache tag, such as `automotive-products` for the catalog (see `src/features/catalog/api.ts` and `src/features/landing/api.ts`). Never read cookies, headers or customer data inside one: every visitor shares the result. They read from the Sanity API, not the CDN, so a revalidation never re-caches stale CDN data.
 
 - `/` is prerendered at build time, so the build needs network access to Sanity.
-- Product pages are generated on their first request and then cached (ISR).
-- `/products` renders per request from the cached data.
+- Product, category and service-area pages are generated on their first request and then cached (ISR). They export `ensureStatic = "navigation"`, so the build fails if one starts to need request data or an uncached read. The build prerenders one page of each kind to check this.
+- `/products` renders per request from the cached data. Its response starts with a 200 before it reads the query, so `src/proxy.ts` asks `/api/internal/catalog-page` first and answers 404 for unknown categories and out-of-range pages.
+- A `<Link>` only prefetches the App Shell its route shares. Links to the static pages above set `prefetch` (see `pagePrefetch` in `src/features/site/nav.ts`) to load the whole page.
+- Next keeps recently visited pages mounted but hidden. Clear state that must not survive leaving a page, such as a confirmation, in a `useLayoutEffect` cleanup.
 
 Create a webhook at [sanity.io/manage](https://www.sanity.io/manage/project/51ngrb7a) → API → Webhooks:
 
@@ -167,7 +169,7 @@ Create a webhook at [sanity.io/manage](https://www.sanity.io/manage/project/51ng
 
 The route checks the `sanity-webhook-signature` HMAC and then calls `revalidateTag(tag, { expire: 0 })`, where `tag` is `automotive-products` for catalog types, `automotive-testimonials` for reviews and `automotive-service-area` for the service area.
 
-> **Scaling out:** Next's data cache is per instance. If the app runs on more than one instance, revalidation only reaches the instance that got the webhook. Before scaling out, configure a shared [`cacheHandler`](https://nextjs.org/docs/app/api-reference/config/next-config-js/incrementalCacheHandlerPath), e.g. Redis.
+> **Scaling out:** The `"use cache"` store is in memory and page files are on local disk, so both are per instance. If the app runs on more than one instance, revalidation only reaches the instance that got the webhook. Before scaling out, configure shared [`cacheHandlers`](https://nextjs.org/docs/app/api-reference/config/next-config-js/cacheHandlers) and a [`cacheHandler`](https://nextjs.org/docs/app/api-reference/config/next-config-js/incrementalCacheHandlerPath), e.g. Redis.
 
 ## API
 

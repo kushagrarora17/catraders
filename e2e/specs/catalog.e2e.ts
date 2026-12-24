@@ -96,6 +96,9 @@ test.describe("product listing", () => {
   test("unknown categories are 404s", async ({ page }) => {
     const res = await page.goto("/products?category=does-not-exist");
     expect(res?.status()).toBe(404);
+    expect(res?.headers()["cache-control"]).toContain("no-store");
+    await expect(page.getByText("This page could not be found.")).toBeVisible();
+    await expect(page.getByRole("navigation", { name: "Primary" })).toBeVisible();
   });
 
   test("paginates on the server with full facet counts and preserved filters", async ({ page, request }) => {
@@ -189,7 +192,8 @@ test.describe("product page", () => {
 
     await expect(page.getByRole("heading", { name: "Castrol EDGE 5W-30 4L" })).toBeVisible();
     await expect(page.getByText("SKU: CAS-EDGE-5W30-4L")).toBeVisible();
-    await expect(page.getByText("In stock")).toBeVisible();
+    // The listing stays mounted but hidden after the navigation.
+    await expect(page.getByText("In stock", { exact: true }).filter({ visible: true })).toBeVisible();
     await expect(page.getByRole("img", { name: "Castrol EDGE bottle" })).toBeVisible();
     await expect(page.getByRole("row", { name: /Specification/ })).toContainText("ACEA C3, API SP");
     await expect(page.getByText("Full synthetic engine oil for modern petrol engines.")).toBeVisible();
@@ -217,6 +221,22 @@ test.describe("product page", () => {
     await page.goto("/products/prestone-coolant-4l");
     await expect(page.getByRole("heading", { name: "Prestone Coolant 50/50 4L" })).toBeVisible();
     await expect(page.getByText(/SKU:/)).toHaveCount(0);
+  });
+
+  test("opens from the listing without another request once prefetched", async ({ page }) => {
+    const path = "/products/prestone-coolant-4l";
+    const requests: string[] = [];
+    page.on("request", (request) => {
+      if (new URL(request.url()).pathname.startsWith(path)) requests.push(request.url());
+    });
+    await page.goto("/products");
+    await expect.poll(() => requests.length).toBeGreaterThan(0);
+    await page.waitForLoadState("networkidle");
+    const prefetched = requests.length;
+
+    await page.getByRole("link", { name: "Prestone Coolant 50/50 4L", exact: true }).click();
+    await expect(page.getByRole("heading", { level: 1, name: "Prestone Coolant 50/50 4L" })).toBeVisible();
+    expect(requests).toHaveLength(prefetched);
   });
 
   test("unknown and other-vertical products are 404s", async ({ page }) => {

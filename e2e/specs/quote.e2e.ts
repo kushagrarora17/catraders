@@ -211,3 +211,42 @@ for (const status of [429, 503]) test(`requires verification and preserves the s
   expect(keys[0]).toBeTruthy();
   expect(keys[1]).toBe(keys[0]);
 });
+
+// Next keeps recent pages mounted but hidden, so what one visit left behind must not show on the next.
+test("a submitted quote doesn't hide the next one", async ({ page }) => {
+  await openWithCart(page, [castrol]);
+  await submitQuote(page);
+  await expect(page.getByText(/Your quote request RFQ-\d{4}-\d{5} has been submitted/)).toBeVisible();
+
+  await page.getByRole("link", { name: "Continue browsing" }).click();
+  await page.getByRole("link", { name: prestone.title, exact: true }).click();
+  await page.getByRole("button", { name: "Add to quote" }).click();
+  await page.getByRole("link", { name: "Added — view quote" }).click();
+  await expect(page.getByLabel(`Quantity for ${prestone.title}`)).toBeVisible();
+  await expect(page.getByText(/Your quote request RFQ-/).filter({ visible: true })).toHaveCount(0);
+
+  await page.goBack();
+  await expect(page.getByRole("button", { name: "Add to quote" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Added — view quote" }).filter({ visible: true })).toHaveCount(0);
+});
+
+test("a quote confirmed after leaving doesn't hide products added since", async ({ page }) => {
+  let respond = () => {};
+  const held = new Promise<void>((resolve) => (respond = resolve));
+  await page.route("**/api/quotes", async (route) => {
+    await held;
+    await route.continue();
+  });
+  await openWithCart(page, [castrol]);
+  await submitQuote(page);
+  await page.getByRole("link", { name: castrol.title, exact: true }).click();
+  await expect(page).toHaveURL(new RegExp(`/products/${castrol.slug}$`));
+
+  const response = page.waitForResponse("**/api/quotes");
+  respond();
+  await response;
+  await expect(page.getByRole("link", { name: "Quote list", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Add to quote" }).click();
+  await page.getByRole("link", { name: "Added — view quote" }).click();
+  await expect(page.getByLabel(`Quantity for ${castrol.title}`)).toBeVisible();
+});
