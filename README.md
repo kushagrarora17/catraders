@@ -327,8 +327,6 @@ Against production, run it from an IP in `postgres_allowed_ip_ranges` and pass t
 DATABASE_URL="$(terraform -chdir=iac/app output -raw database_url_command | sh)" bun run mcp:operator -- list
 ```
 
-**Moving the allowlist from Sanity (one-time cutover).** Finish these steps **before merging**, because a merge to `main` deploys automatically and an empty table locks every operator out. Apply the migration by hand (`DATABASE_URL="$(terraform -chdir=iac/app output -raw database_url_command | sh)" bun run db:migrate` from this branch; the running release ignores the new table). Then re-create each entry of the old operator Sanity dataset with `enroll`, `bind-google` and `bind-microsoft`, `revoke` entries that were disabled, and check the result with `list`. The deploy then finds the migration applied and switches the app to the table. Revisions in existing codes and tokens are Sanity `_rev` values, so every MCP client must sign in once more after the cutover. Once production sign-in works, delete the operator Sanity dataset and project, drop `sanity_operator_*` from your Terraform variables, and apply: that removes the `SANITY_OPERATOR_*` app settings and the `sanity-operator-read-token` Key Vault secret.
-
 For local provider registrations, use `http://localhost:3000/oauth/callback/google` and `http://localhost:3000/oauth/callback/microsoft` as redirect URLs. A Microsoft enrollment response exposes the verified issuer and subject for that sign-in only; a maintainer must verify mailbox ownership out of band before binding them.
 
 ## Known limitations / next steps
