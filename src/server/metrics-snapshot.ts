@@ -22,7 +22,6 @@ async function leadCounts(db: Database, formType: FormType): Promise<StatusRow[]
 }
 
 function leadBacklog(formType: FormType, rows: StatusRow[], now: Date): AnalyticsEvent[] {
-  // Every status is reported, so a zero here is a counted zero rather than a missing reading.
   return quoteStatus.enumValues.map((status) => {
     const row = rows.find((candidate) => candidate.status === status);
     return {
@@ -57,7 +56,6 @@ async function reviewEvents(getSanity: () => Pick<SanityClient, "fetch">, now: D
   }));
 }
 
-/** Runs one source; its failure is itself a reading and doesn't hide the other source. */
 async function checked(dependency: string, now: Date, read: () => Promise<AnalyticsEvent[]>) {
   const started = performance.now();
   let events: AnalyticsEvent[] = [];
@@ -84,7 +82,6 @@ interface Dependencies {
   now?: Date;
 }
 
-/** Sends current lead, review-worker and dependency state to PostHog as counts only. */
 export async function runMetricsSnapshot({ getDb, getSanity, send = sendAnalytics, now = new Date() }: Dependencies) {
   const [database, sanity] = await Promise.all([
     checked("database", now, () => databaseEvents(getDb, now)),

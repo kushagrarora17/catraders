@@ -5,9 +5,7 @@ import { eventUuid } from "./analytics-uuid";
 export interface AnalyticsEvent {
   event: string;
   distinctId: string;
-  /** Never put contact details, message bodies or error messages in here. */
   properties: Record<string, unknown>;
-  /** Stable identity of the occurrence. PostHog collapses events that repeat it. */
   key?: string;
   timestamp?: Date;
 }
@@ -24,10 +22,8 @@ function siteHostname() {
 
 const isLocal = (hostname: string) => /^(localhost|127\.0\.0\.1|\[::1\])$/.test(hostname);
 
-/** Sends server-side events to PostHog. Resolves to false instead of throwing. */
 export async function sendAnalytics(events: AnalyticsEvent[], send: Fetch = fetch) {
   const token = process.env.NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN;
-  // The container listens on 0.0.0.0, so the request's own hostname doesn't identify the site.
   const hostname = siteHostname();
   if (!token || isLocal(hostname)) return false;
   const now = new Date();

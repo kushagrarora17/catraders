@@ -44,7 +44,6 @@ test("a partial run can't replace a complete reading", () => {
   const id = (readings: Record<string, number>, failed?: string[]) => hourlyEvents(new Map([["2026-12-24T10:00:00.000Z", readings]]), failed)[0].uuid;
   const complete = id({ web_requests: 1, db_cpu_percent_avg: 5 });
   expect(id({ web_requests: 1 }, ["database"])).not.toBe(complete);
-  // Azure published the database metric late: the next run refreshes the same event.
   expect(id({ web_requests: 1 })).toBe(complete);
 });
 

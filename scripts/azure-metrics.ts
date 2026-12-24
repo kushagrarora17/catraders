@@ -13,7 +13,6 @@ const HOUR_MS = 3_600_000;
 const typed = (type: string) => (resource: Resource) => resource.type.toLowerCase() === type.toLowerCase();
 const isFunction = (resource: Resource) => (resource.kind ?? "").toLowerCase().includes("functionapp");
 
-/** Azure platform metrics that make up one hourly reading. Names are Azure's; properties are ours. */
 export const groups: Group[] = [
   {
     name: "web app", interval: "PT1H",
@@ -44,12 +43,10 @@ export const groups: Group[] = [
     ],
   },
   {
-    // Azure only offers the maximum, so an hourly reading would hide a short outage: average five-minute ones.
     name: "database liveness", interval: "PT5M", find: typed("Microsoft.DBforPostgreSQL/flexibleServers"),
     fields: [{ metric: "is_db_alive", aggregation: "maximum", property: "db_alive_ratio" }],
   },
   {
-    // Covers the content-review queue and its poison queue; Azure doesn't split this metric by queue.
     name: "review queue", enabledBy: "content_review_enabled", interval: "PT1H", suffix: "/queueServices/default",
     find: (resource) => typed("Microsoft.Storage/storageAccounts")(resource) && /^st.*rv/.test(resource.name),
     fields: [{ metric: "QueueMessageCount", aggregation: "average", property: "review_queue_messages" }],
@@ -61,7 +58,6 @@ export const groups: Group[] = [
   },
 ];
 
-/** The two availability tests share a metric; anything else in the component is ignored. */
 function propertyName(field: Field, series: Metric["timeseries"][number]) {
   if (field.property !== "availability_percent") return field.property;
   const test = series.metadatavalues?.find((entry) => entry.name.value.toLowerCase() === "availabilityresult/name")?.value ?? "";
@@ -75,7 +71,6 @@ function hourlyMeans(points: Point[], aggregation: Aggregation) {
   const readings = new Map<string, number[]>();
   for (const point of points) {
     const value = point[aggregation];
-    // Azure returns gaps as null or omits them. A gap stays a gap; it never becomes zero.
     if (typeof value !== "number") continue;
     const hour = hourOf(point.timeStamp);
     readings.set(hour, [...(readings.get(hour) ?? []), value]);
@@ -98,10 +93,6 @@ export function addReadings(hours: Hours, fields: Field[], metrics: Metric[]) {
   }
 }
 
-/**
- * One event per hour, identified by the hour and the sources that failed. Overlapping runs refresh it, while
- * a run that couldn't read every source gets its own ID and never replaces a complete reading.
- */
 export function hourlyEvents(hours: Hours, failed: string[] = []) {
   return [...hours].sort(([a], [b]) => a.localeCompare(b)).map(([hour, readings]) => ({
     event: "system_metrics_hourly",
@@ -112,14 +103,12 @@ export function hourlyEvents(hours: Hours, failed: string[] = []) {
   }));
 }
 
-/** Completed hours only, with ten minutes for Azure to finish publishing the last one. */
 export function readingWindow(now: Date, lookbackHours = 24) {
   const end = Math.floor((now.getTime() - 10 * 60_000) / HOUR_MS) * HOUR_MS;
   return { start: new Date(end - lookbackHours * HOUR_MS).toISOString(), end: new Date(end).toISOString() };
 }
 
 function command(binary: string, args: string[]) {
-  // Provider errors can contain resource details, so callers print a fixed message instead.
   return JSON.parse(execFileSync(binary, [...args, "-o", "json"], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], maxBuffer: 16 * 1024 * 1024 }));
 }
 
@@ -151,7 +140,6 @@ async function main() {
     try {
       addReadings(hours, group.fields, readGroup(group, resources, window));
     } catch {
-      // The others are still worth sending; the run fails at the end so the gap gets noticed.
       console.error(`::error::Could not read ${group.name} metrics`);
       failed.push(group.name);
       process.exitCode = 1;

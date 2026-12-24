@@ -4,7 +4,6 @@ import { type AnalyticsEvent, sendAnalytics } from "./analytics";
 
 export type FormType = "inquiry" | "quote";
 
-/** Domains used for our own test submissions; `is_test` keeps them out of the lead panels. */
 export const TEST_EMAIL_DOMAINS = ["agentmail.to", "example.com"];
 
 const isTestEmail = (email: string) => TEST_EMAIL_DOMAINS.includes(email.trim().toLowerCase().split("@").at(-1) ?? "");
@@ -22,11 +21,6 @@ const header = (headers: Headers, name: string) => {
   return value && value.length <= 200 ? value : undefined;
 };
 
-/**
- * One `form_submitted` per stored lead, plus one `quote_item_requested` per RFQ line.
- * Visitors who block or opt out of PostHog send no ID; their lead is still counted, under
- * an ID that belongs to the lead and links to no browsing activity.
- */
 export function leadEvents(headers: Headers, { formType, reference, email, category, items = [] }: AcceptedLead): AnalyticsEvent[] {
   const browserId = header(headers, "X-POSTHOG-DISTINCT-ID");
   const distinctId = browserId ?? `lead:${reference}`;
@@ -86,7 +80,6 @@ export function statusChangeEvent(change: StatusChange, now = new Date()): Analy
   };
 }
 
-/** Reports a status change; setting the status a request already has isn't one. */
 export async function captureStatusChange(
   formType: FormType, reference: string, before: { status: string; createdAt: Date; email: string }, status: string,
 ) {

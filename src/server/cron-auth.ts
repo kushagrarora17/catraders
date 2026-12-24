@@ -4,7 +4,6 @@ import { NextResponse } from "next/server";
 
 const digest = (value: string) => createHash("sha256").update(value).digest();
 
-/** Checks the `x-cron-secret` header. Returns the refusal, or null when the caller is allowed. */
 export function denyCron(req: Request, name: string) {
   const secret = process.env.CRON_SECRET;
   if (!secret) {

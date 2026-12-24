@@ -1,8 +1,5 @@
 name: Metrics snapshot
 
-# Feeds the system and backlog panels of the PostHog dashboard. See docs/metrics.md.
-# GitHub often delays or skips scheduled runs, so each Azure run re-reads the last
-# 24 completed hours; PostHog collapses the repeats.
 on:
   schedule:
     - cron: "41 * * * *"

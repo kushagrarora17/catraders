@@ -4,7 +4,6 @@ import { denyCron } from "@/server/cron-auth";
 import { getDb } from "@/server/db";
 import { runMetricsSnapshot } from "@/server/metrics-snapshot";
 
-/** POST /api/cron/metrics-snapshot — lead backlog and worker state for PostHog. Header: `x-cron-secret`. */
 export async function POST(req: Request) {
   const denied = denyCron(req, "metrics-snapshot");
   if (denied) return denied;

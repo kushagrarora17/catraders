@@ -1,6 +1,5 @@
 import { createHash } from "node:crypto";
 
-/** A UUID derived from `key`, so sending the same occurrence twice produces the same event. */
 export function eventUuid(key: string) {
   const hex = createHash("sha256").update(key).digest("hex");
   const variant = ((parseInt(hex[16], 16) & 3) | 8).toString(16);

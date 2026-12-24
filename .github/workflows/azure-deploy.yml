@@ -215,7 +215,6 @@ jobs:
           ORIGIN: https://caelitelube.com
         run: bash .github/scripts/warmup-site.sh
 
-      # Deployment marker for the PostHog dashboard. Reporting never fails a deploy.
       - name: Report the deployment to PostHog
         if: vars.NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN != ''
         continue-on-error: true
