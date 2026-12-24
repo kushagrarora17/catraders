@@ -6,6 +6,7 @@
     "check:policy": "bun scripts/check-policy.ts",
     "dev": "next dev",
     "build": "next build",
+    "analyze": "next build --analyze",
     "start": "next start",
     "lint": "eslint",
     "audit": "fallow --format json --quiet --explain --fail-on-issues --fail-on-parse-error",

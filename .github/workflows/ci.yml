@@ -94,6 +94,45 @@ jobs:
       - run: bun run test
       - run: bun run build
 
+  bundle:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+
+      - run: bun install --frozen-lockfile
+      - run: bun run analyze
+
+      - name: Summarize client bundle sizes
+        run: |
+          set -euo pipefail
+          {
+            echo '### Client assets by route (JS, CSS, fonts and images)'
+            echo '| Route | Compressed (kB) | Uncompressed (kB) |'
+            echo '| --- | ---: | ---: |'
+            jq -r '
+              map(select(.client.size > 0)) | sort_by(-.client.compressed_size)[]
+              | "| `\(.route)` | \(.client.compressed_size / 1000 | round) | \(.client.size / 1000 | round) |"
+            ' .next/diagnostics/analyze/data/route-summaries.json
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      # .next and some route folders (.well-known) are dot-directories, which the action skips by default.
+      - uses: actions/upload-artifact@v7
+        with:
+          name: bundle-report
+          path: .next/diagnostics/analyze
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 14
+
   e2e:
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -244,7 +283,7 @@ jobs:
   # `needs` here instead of editing the ruleset.
   ci-ok:
     if: always()
-    needs: [web, e2e, studio, quality, terraform, actionlint, dependency-review, codeql]
+    needs: [web, bundle, e2e, studio, quality, terraform, actionlint, dependency-review, codeql]
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:
