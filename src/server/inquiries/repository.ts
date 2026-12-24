@@ -10,7 +10,6 @@ export type NewInquiry = Inquiry;
 
 const MAX_REFERENCE_ATTEMPTS = 5;
 const REFERENCE_CONSTRAINT = "inquiries_reference_number_unique";
-const IDEMPOTENCY_CONSTRAINT = "inquiries_idempotency_key_unique";
 
 /**
  * Stores an inquiry; retries on reference-number collisions. A repeated
@@ -32,16 +31,15 @@ export async function insertInquiry(db: Database, inquiry: NewInquiry, idempoten
           message: inquiry.message ?? null,
           idempotencyKey: idempotencyKey ?? null,
         })
+        .onConflictDoNothing({ target: inquiries.idempotencyKey })
         .returning({ id: inquiries.id, referenceNumber: inquiries.referenceNumber });
-      return { ...row, duplicate: false };
+      if (row) return { ...row, duplicate: false };
+      const [original] = await db
+        .select({ id: inquiries.id, referenceNumber: inquiries.referenceNumber })
+        .from(inquiries)
+        .where(eq(inquiries.idempotencyKey, idempotencyKey!));
+      return { ...original, duplicate: true };
     } catch (error) {
-      if (idempotencyKey && isUniqueViolation(error, IDEMPOTENCY_CONSTRAINT)) {
-        const [row] = await db
-          .select({ id: inquiries.id, referenceNumber: inquiries.referenceNumber })
-          .from(inquiries)
-          .where(eq(inquiries.idempotencyKey, idempotencyKey));
-        return { ...row, duplicate: true };
-      }
       if (attempt < MAX_REFERENCE_ATTEMPTS && isUniqueViolation(error, REFERENCE_CONSTRAINT)) continue;
       throw error;
     }

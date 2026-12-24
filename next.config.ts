@@ -10,7 +10,7 @@ const nextConfig: NextConfig = {
   // React Compiler rewrites sources before mapping them, duplicating client files in V8 reports.
   reactCompiler: !coverage,
   typedRoutes: true,
-  ...(coverage && { productionBrowserSourceMaps: true }),
+  ...(coverage && { productionBrowserSourceMaps: true, typescript: { ignoreBuildErrors: true } }),
   experimental: {
     imgOptSafeMode: true,
     ...(coverage && { serverSourceMaps: true, serverMinification: false, turbopackMinify: false }),

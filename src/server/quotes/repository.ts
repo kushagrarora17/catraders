@@ -19,7 +19,6 @@ export interface NewQuote {
 
 const MAX_REFERENCE_ATTEMPTS = 5;
 const REFERENCE_CONSTRAINT = "quote_requests_reference_number_unique";
-const IDEMPOTENCY_CONSTRAINT = "quote_requests_idempotency_key_unique";
 
 /**
  * Inserts the request and its items atomically; retries on reference-number
@@ -42,20 +41,21 @@ export async function insertQuote(db: Database, quote: NewQuote, idempotencyKey?
             notes: quote.notes ?? null,
             idempotencyKey: idempotencyKey ?? null,
           })
+          .onConflictDoNothing({ target: quoteRequests.idempotencyKey })
           .returning({ id: quoteRequests.id, referenceNumber: quoteRequests.referenceNumber });
+        if (!request) {
+          const [original] = await tx
+            .select({ id: quoteRequests.id, referenceNumber: quoteRequests.referenceNumber })
+            .from(quoteRequests)
+            .where(eq(quoteRequests.idempotencyKey, idempotencyKey!));
+          return { ...original, duplicate: true };
+        }
         await tx
           .insert(quoteItems)
           .values(quote.items.map((item) => ({ ...item, quoteRequestId: request.id })));
         return { ...request, duplicate: false };
       });
     } catch (error) {
-      if (idempotencyKey && isUniqueViolation(error, IDEMPOTENCY_CONSTRAINT)) {
-        const [request] = await db
-          .select({ id: quoteRequests.id, referenceNumber: quoteRequests.referenceNumber })
-          .from(quoteRequests)
-          .where(eq(quoteRequests.idempotencyKey, idempotencyKey));
-        return { ...request, duplicate: true };
-      }
       if (attempt < MAX_REFERENCE_ATTEMPTS && isUniqueViolation(error, REFERENCE_CONSTRAINT)) continue;
       throw error;
     }
