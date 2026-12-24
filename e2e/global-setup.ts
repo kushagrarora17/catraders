@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { cpSync, existsSync, rmSync, statSync } from "node:fs";
+import { cpSync, rmSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { Pool } from "pg";
 import { COVERAGE_DIR, RAW_BUILD_DIR } from "./coverage";
@@ -39,7 +39,7 @@ export default async function globalSetup() {
 
   rmSync(APP_DIR, { recursive: true, force: true });
   cpSync(".next/standalone", APP_DIR, { recursive: true, verbatimSymlinks: true });
-  if (existsSync("public")) cpSync("public", join(APP_DIR, "public"), { recursive: true });
+  cpSync("public", join(APP_DIR, "public"), { recursive: true });
   cpSync(".next/static", join(APP_DIR, ".next/static"), { recursive: true });
   cpSync(".next/server", join(APP_DIR, ".next/server"), {
     recursive: true,
