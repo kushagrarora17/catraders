@@ -1,0 +1,52 @@
+name: Metrics snapshot
+
+on:
+  schedule:
+    - cron: "41 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: metrics-snapshot
+  cancel-in-progress: false
+
+jobs:
+  application:
+    if: vars.SITE_URL != '' || vars.AZURE_WEBAPP_NAME != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: POST /api/cron/metrics-snapshot
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          ORIGIN: ${{ vars.SITE_URL || format('https://{0}.azurewebsites.net', vars.AZURE_WEBAPP_NAME) }}
+        run: |
+          curl --silent --show-error --fail-with-body --max-time 60 -X POST "${ORIGIN%/}/api/cron/metrics-snapshot" \
+            -H "x-cron-secret: ${CRON_SECRET}" -H "content-length: 0"
+
+  azure:
+    if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && vars.AZURE_RESOURCE_GROUP != '' && vars.NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: production
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+      - uses: azure/login@v3
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      - name: Send hourly Azure metrics to PostHog
+        env:
+          AZURE_RESOURCE_GROUP: ${{ vars.AZURE_RESOURCE_GROUP }}
+          POSTHOG_PROJECT_TOKEN: ${{ vars.NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN }}
+          POSTHOG_HOST: ${{ vars.NEXT_PUBLIC_POSTHOG_HOST || 'https://m.caelitelube.com' }}
+        run: bun scripts/azure-metrics.ts

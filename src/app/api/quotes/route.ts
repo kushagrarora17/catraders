@@ -1,6 +1,7 @@
-import { captureFormSubmission } from "@/server/form-analytics";
 import { after, type NextRequest, NextResponse } from "next/server";
 import { type QuoteRequest, type QuoteResponse, quoteRequestSchema } from "@/features/quote-cart/schema";
+import { captureServerError } from "@/server/error-analytics";
+import { captureLead } from "@/server/form-analytics";
 import { readFormBody, validateFormSubmission } from "@/server/form-request";
 import { IDEMPOTENCY_HEADER, parseIdempotencyKey } from "@/lib/validation";
 import { sendQuoteEmails } from "@/server/quotes/email";
@@ -41,12 +42,15 @@ async function storeQuote(req: NextRequest, quote: QuoteRequest) {
 
     if (!result.duplicate) {
       after(() => sendQuoteEmails(result.referenceNumber, result.quote));
-      after(() => captureFormSubmission(req, "quote"));
+      after(() => captureLead(req.headers, {
+        formType: "quote", reference: result.referenceNumber, email: quote.customer.email, items: result.quote.items,
+      }));
     }
 
     return quoteSuccess(result.referenceNumber, result.duplicate);
   } catch (error) {
     console.error("[quotes] Failed to submit quote request", error);
+    after(() => captureServerError(error, "/api/quotes", "route"));
     return respond({ success: false, error: "INTERNAL_ERROR", message: "Something went wrong. Please try again." }, 500);
   }
 }

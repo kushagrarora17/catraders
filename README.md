@@ -138,7 +138,7 @@ The web app reads Sanity on the server only, so no CORS origin is needed for it.
 | `QUOTE_NOTIFICATION_EMAIL` | prod | Internal inbox for new RFQs, inquiries, send-failure alerts, and the daily digest |
 | `TURNSTILE_SECRET_KEY` | prod | Server-side Cloudflare Turnstile verification; missing configuration fails closed in production. Azure references Key Vault secret `turnstile-secret-key` |
 | `TURNSTILE_SITE_KEY` | prod | Public widget key, paired with the secret; Terraform sets the production key |
-| `CRON_SECRET` | prod | Authenticates `POST /api/cron/lead-digest` (`x-cron-secret`). Terraform stores it in Key Vault as `cron-secret` and sets this app setting to that reference. The GitHub Actions repository secret `CRON_SECRET` must be the same value |
+| `CRON_SECRET` | prod | Authenticates `POST /api/cron/lead-digest` and `POST /api/cron/metrics-snapshot` (`x-cron-secret`). Terraform stores it in Key Vault as `cron-secret` and sets this app setting to that reference. The GitHub Actions repository secret `CRON_SECRET` must be the same value |
 | `SITE_URL` | prod | Public URL for canonical links, Open Graph, `sitemap.xml` and `robots.txt`. Defaults to `http://localhost:3000` |
 | `MCP_JWT_SECRET` | for MCP | At least 32 characters; signs MCP access tokens |
 | `GOOGLE_OAUTH_CLIENT_ID` / `GOOGLE_OAUTH_CLIENT_SECRET` | for MCP | Google OAuth web app credentials |
@@ -215,6 +215,7 @@ The request body is the TRD's shape without vehicle `specs`. Items are `{ produc
 - `POST /api/webhooks/sanity` triggers revalidation (see above).
 - `GET /api/health` is the liveness probe.
 - `POST /api/cron/lead-digest` emails the daily lead digest. The caller must send header `x-cron-secret` equal to `CRON_SECRET`. The summary covers RFQs and inquiries saved since the previous digest that was actually emailed, or the last 24 hours on the first run. It is sent even when the count is zero.
+- `POST /api/cron/metrics-snapshot` sends lead backlog, content review and dependency readings to PostHog, with the same header. It returns 502 if a source or the send fails. See [docs/metrics.md](docs/metrics.md).
 
 ## Deployment
 
@@ -255,6 +256,7 @@ GitHub Actions:
 
 - **`.github/workflows/postgres-firewall-drift.yml`** runs daily and on demand. It compares the web app's possible outbound IPs with the Postgres `webapp-*` firewall rules and fails if they differ. It only reads. See [iac/README.md](iac/README.md).
 - **`.github/workflows/lead-digest.yml`** runs daily at 12:30 UTC (07:30 America/Toronto in EST, 08:30 in EDT) and on demand. It POSTs to `SITE_URL` (or `https://<AZURE_WEBAPP_NAME>.azurewebsites.net`) `/api/cron/lead-digest` with the `CRON_SECRET` repository secret. The job is skipped until `SITE_URL` or `AZURE_WEBAPP_NAME` is set, and it fails if `CRON_SECRET` is missing.
+- **`.github/workflows/metrics-snapshot.yml`** runs hourly and on demand. It calls `/api/cron/metrics-snapshot` and sends hourly Azure metrics to PostHog with the production OIDC identity. It needs `CRON_SECRET`, `AZURE_RESOURCE_GROUP` and `NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN`. See [docs/metrics.md](docs/metrics.md).
 
 **Database migrations** run automatically on every deploy, after the image is built and before it is released:
 
