@@ -78,8 +78,8 @@ describe.skipIf(!process.env.DATABASE_URL)("MCP request queries (Postgres)", () 
 
   test("setRequestStatus reports the previous status and leaves unknown references alone", async () => {
     const quote = await newQuote([item("F", 1)]);
-    expect(await setRequestStatus(getDb(), "quote", quote.referenceNumber, "under_review")).toBe("pending");
-    expect(await setRequestStatus(getDb(), "quote", quote.referenceNumber, "under_review")).toBe("under_review");
+    expect((await setRequestStatus(getDb(), "quote", quote.referenceNumber, "under_review"))?.status).toBe("pending");
+    expect((await setRequestStatus(getDb(), "quote", quote.referenceNumber, "under_review"))?.status).toBe("under_review");
     expect(await setRequestStatus(getDb(), "quote", "RFQ-0000-00000", "closed")).toBeNull();
   });
 
@@ -97,6 +97,6 @@ describe.skipIf(!process.env.DATABASE_URL)("MCP request queries (Postgres)", () 
 
     expect((await listInquiries(getDb(), { limit: 100 })).some((r) => r.reference === inquiry.referenceNumber)).toBe(true);
     expect((await getInquiry(getDb(), inquiry.referenceNumber))?.businessName).toBe("Test Auto");
-    expect(await setRequestStatus(getDb(), "inquiry", inquiry.referenceNumber, "closed")).toBe("pending");
+    expect((await setRequestStatus(getDb(), "inquiry", inquiry.referenceNumber, "closed"))?.status).toBe("pending");
   });
 });

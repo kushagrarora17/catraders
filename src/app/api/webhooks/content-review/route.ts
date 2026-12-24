@@ -1,5 +1,6 @@
 import { isValidSignature, SIGNATURE_HEADER_NAME } from "@sanity/webhook";
 import { enqueueReview } from "@/server/content-review/queue";
+import { captureServerError } from "@/server/error-analytics";
 
 export async function POST(req: Request) {
   if (process.env.CONTENT_REVIEW_ENABLED !== "true") return Response.json({ enabled: false });
@@ -21,7 +22,8 @@ export async function POST(req: Request) {
   try {
     await enqueueReview(payload._id);
     return Response.json({ queued: true }, { status: 202 });
-  } catch {
+  } catch (error) {
+    void captureServerError(error, "/api/webhooks/content-review", "route");
     console.error("[content-review] Could not enqueue event");
     return Response.json({ error: "Queue unavailable" }, { status: 503 });
   }

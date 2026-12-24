@@ -1,6 +1,7 @@
-import { captureFormSubmission } from "@/server/form-analytics";
 import { after, type NextRequest, NextResponse } from "next/server";
 import { HONEYPOT_FIELD, type Inquiry, type InquiryResponse, inquirySchema } from "@/features/inquiry/schema";
+import { captureServerError } from "@/server/error-analytics";
+import { captureLead } from "@/server/form-analytics";
 import { readFormBody, validateFormSubmission } from "@/server/form-request";
 import { IDEMPOTENCY_HEADER, parseIdempotencyKey } from "@/lib/validation";
 import { getDb } from "@/server/db";
@@ -47,11 +48,14 @@ async function storeInquiry(req: NextRequest, inquiry: Inquiry) {
     const { referenceNumber, duplicate } = await insertInquiry(getDb(), inquiry, idempotencyKey);
     if (!duplicate) {
       after(() => sendInquiryEmails(referenceNumber, inquiry));
-      after(() => captureFormSubmission(req, "inquiry"));
+      after(() => captureLead(req.headers, {
+        formType: "inquiry", reference: referenceNumber, email: inquiry.email, category: inquiry.category,
+      }));
     }
     return respond({ success: true, referenceNumber, message: SUCCESS_MESSAGE }, duplicate ? 200 : 201);
   } catch (error) {
     console.error("[inquiries] Failed to store inquiry", error);
+    after(() => captureServerError(error, "/api/inquiries", "route"));
     return respond({ success: false, error: "INTERNAL_ERROR", message: "Something went wrong. Please try again." }, 500);
   }
 }

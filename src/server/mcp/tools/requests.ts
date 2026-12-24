@@ -3,6 +3,7 @@ import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { getDb } from "@/server/db";
 import { quoteStatus } from "@/server/db/schema";
+import { captureStatusChange } from "@/server/form-analytics";
 import { INQUIRY_REFERENCE_PATTERN, REFERENCE_NUMBER_PATTERN } from "@/server/quotes/reference";
 import { getInquiry, getQuote, listInquiries, listQuotes, setRequestStatus } from "../requests";
 import { fail, IDEMPOTENT_WRITE, ok, READ_ONLY } from "./util";
@@ -73,10 +74,11 @@ export function registerRequestTools(server: McpServer) {
       annotations: IDEMPOTENT_WRITE,
     },
     async ({ reference, status }) => {
-      const isInquiry = INQUIRY_REFERENCE_PATTERN.test(reference);
-      const previous = await setRequestStatus(getDb(), isInquiry ? "inquiry" : "quote", reference, status);
-      if (previous === null) return fail(`No ${isInquiry ? "inquiry" : "quote request"} with reference ${reference}`);
-      return ok({ reference, previousStatus: previous, status, changed: previous !== status });
+      const formType = INQUIRY_REFERENCE_PATTERN.test(reference) ? "inquiry" : "quote";
+      const previous = await setRequestStatus(getDb(), formType, reference, status);
+      if (previous === null) return fail(`No ${formType === "inquiry" ? "inquiry" : "quote request"} with reference ${reference}`);
+      void captureStatusChange(formType, reference, previous, status);
+      return ok({ reference, previousStatus: previous.status, status, changed: previous.status !== status });
     },
   );
 }

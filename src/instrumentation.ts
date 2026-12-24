@@ -1,0 +1,13 @@
+import type { Instrumentation } from "next";
+
+export async function register() {
+  if (process.env.NEXT_RUNTIME !== "nodejs" || process.env.NODE_ENV !== "production") return;
+  const { captureServerStart } = await import("@/server/error-analytics");
+  void captureServerStart();
+}
+
+export const onRequestError: Instrumentation.onRequestError = async (error, _request, context) => {
+  if (process.env.NEXT_RUNTIME !== "nodejs" || process.env.NODE_ENV !== "production") return;
+  const { captureServerError } = await import("@/server/error-analytics");
+  void captureServerError(error, context.routePath, context.routeType);
+};
