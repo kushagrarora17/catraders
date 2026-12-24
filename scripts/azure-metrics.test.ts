@@ -41,9 +41,11 @@ test("repeated runs give an hour the same event ID", () => {
 });
 
 test("a partial run can't replace a complete reading", () => {
-  const id = (readings: Record<string, number>) => hourlyEvents(new Map([["2026-12-24T10:00:00.000Z", readings]]))[0].uuid;
-  expect(id({ web_requests: 1, db_cpu_percent_avg: 5 })).toBe(id({ db_cpu_percent_avg: 6, web_requests: 1 }));
-  expect(id({ web_requests: 1 })).not.toBe(id({ web_requests: 1, db_cpu_percent_avg: 5 }));
+  const id = (readings: Record<string, number>, failed?: string[]) => hourlyEvents(new Map([["2026-12-24T10:00:00.000Z", readings]]), failed)[0].uuid;
+  const complete = id({ web_requests: 1, db_cpu_percent_avg: 5 });
+  expect(id({ web_requests: 1 }, ["database"])).not.toBe(complete);
+  // Azure published the database metric late: the next run refreshes the same event.
+  expect(id({ web_requests: 1 })).toBe(complete);
 });
 
 test("only resources that can be switched off may be absent", () => {

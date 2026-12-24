@@ -99,15 +99,15 @@ export function addReadings(hours: Hours, fields: Field[], metrics: Metric[]) {
 }
 
 /**
- * One event per hour, identified by the hour and the metrics it holds. Overlapping runs refresh it, while
+ * One event per hour, identified by the hour and the sources that failed. Overlapping runs refresh it, while
  * a run that couldn't read every source gets its own ID and never replaces a complete reading.
  */
-export function hourlyEvents(hours: Hours) {
+export function hourlyEvents(hours: Hours, failed: string[] = []) {
   return [...hours].sort(([a], [b]) => a.localeCompare(b)).map(([hour, readings]) => ({
     event: "system_metrics_hourly",
     distinct_id: "system:azure",
     timestamp: hour,
-    uuid: eventUuid(`system_metrics_hourly:${hour}:${Object.keys(readings).sort().join()}`),
+    uuid: eventUuid(`system_metrics_hourly:${hour}:${failed.join()}`),
     properties: { ...readings, $process_person_profile: false, $geoip_disable: true },
   }));
 }
@@ -126,7 +126,7 @@ function command(binary: string, args: string[]) {
 export function readGroup(group: Group, resources: Resource[], window: { start: string; end: string }): Metric[] {
   const matches = resources.filter(group.find);
   if (!matches.length && group.enabledBy) {
-    console.log(`::warning::No ${group.name} metrics: Terraform variable ${group.enabledBy} is off`);
+    console.log(`::warning::No ${group.name} metrics: the resource doesn't exist. Expected only while Terraform variable ${group.enabledBy} is off`);
     return [];
   }
   if (matches.length !== 1) throw new Error("Expected exactly one resource");
@@ -146,16 +146,18 @@ async function main() {
   const resources: Resource[] = command("az", ["resource", "list", "-g", resourceGroup]);
   const window = readingWindow(new Date());
   const hours: Hours = new Map();
+  const failed: string[] = [];
   for (const group of groups) {
     try {
       addReadings(hours, group.fields, readGroup(group, resources, window));
     } catch {
       // The others are still worth sending; the run fails at the end so the gap gets noticed.
       console.error(`::error::Could not read ${group.name} metrics`);
+      failed.push(group.name);
       process.exitCode = 1;
     }
   }
-  const batch = hourlyEvents(hours);
+  const batch = hourlyEvents(hours, failed);
   if (!batch.length) throw new Error("No readings");
   const response = await fetch(new URL("/batch/", process.env.POSTHOG_HOST || "https://m.caelitelube.com"), {
     method: "POST",
