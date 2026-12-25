@@ -291,7 +291,7 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-  T(["PR opened"]) --> D{"Already a draft?"}
+  T(["PR opened"]) --> D{"Already a draft,<br/>or from a fork?"}
   D -->|"yes"| SKIP(["Skipped"])
   D -->|"no"| CONV["Convert it to a draft"]
 ```
