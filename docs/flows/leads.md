@@ -56,7 +56,7 @@ stateDiagram-v2
 | Submitting | Details and Turnstile passed in the browser, waiting for the server. A rejection, server error or network error returns to Ready |
 | Submitted | The RFQ reference is shown and the list is cleared |
 
-Only the product list is saved in the browser, so a reload or later visit starts in Empty, Ready or Blocked.
+Only the product list is saved in the browser, so a reload or later visit starts in Empty, Ready or Blocked. Details: [UI state and persistence](ui-state.md).
 
 ## Submit a quote request
 
