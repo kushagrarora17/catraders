@@ -3,6 +3,7 @@
 Sources: `src/features/quote-cart/`, `src/features/inquiry/`, `src/app/api/{quotes,inquiries,availability}/`, `src/server/{quotes,inquiries,email,leads}/` and `src/server/form-abuse.ts`.
 
 - [Build a quote list](#build-a-quote-list)
+- [Quote cart states](#quote-cart-states)
 - [Submit a quote request](#submit-a-quote-request)
 - [Submit an inquiry](#submit-an-inquiry)
 - [Spam and abuse checks](#spam-and-abuse-checks)
@@ -28,6 +29,34 @@ flowchart TD
   AV -.->|"out of stock"| OOS["Labelled only, can still be quoted"]
   AV -.->|"check failed"| FORM
 ```
+
+## Quote cart states
+
+```mermaid
+stateDiagram-v2
+  direction LR
+  [*] --> Empty
+  Empty --> Ready: add product
+  Ready --> Empty: remove last
+  Ready --> Blocked: issue found
+  Blocked --> Ready: issues fixed
+  Blocked --> Empty: remove last
+  Ready --> Submitting: submit
+  Submitting --> Ready: failed
+  Submitting --> Blocked: product missing
+  Submitting --> Submitted: accepted
+  Submitted --> Empty: leave page
+```
+
+| State | Meaning |
+| --- | --- |
+| Empty | No products in the list |
+| Ready | Products can be added, removed or changed, and the form can be submitted. Out-of-stock products are fine |
+| Blocked | Submit is disabled: a product no longer exists, there are over 50 products, or a quantity is invalid |
+| Submitting | Details and Turnstile passed in the browser, waiting for the server. A rejection, server error or network error returns to Ready |
+| Submitted | The RFQ reference is shown and the list is cleared |
+
+Only the product list is saved in the browser, so a reload or later visit starts in Empty, Ready or Blocked.
 
 ## Submit a quote request
 
