@@ -13,6 +13,7 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 - Spec: `TRD.md`. Setup, env vars and deployment: `README.md`.
 - Use **Bun** (`bun install`, `bun run <script>`, `bun run test`). `studio/` is a standalone Sanity Studio with its own toolchain.
 - DB schema: `src/server/db/schema.ts`; generate migrations with `bun run db:generate`.
+- Flow diagrams: `docs/flows/` (Mermaid). When a feature flow or GitHub Actions workflow changes, update its diagram in the same PR; add one for each new feature or workflow.
 - MCP: `/api/mcp`, tools in `src/server/mcp/` (register in `server.ts`), OAuth in `src/server/oauth/`. Sanity writes must call helpers in `src/server/mcp/revalidate.ts`.
 - Terraform: `iac/bootstrap/` = state storage, `iac/app/` = everything else; azurerm v5. Keep secrets out of state with ephemeral values and write-only (`*_wo`) arguments. Deploys use GitHub OIDC.
 

@@ -4,7 +4,7 @@
 
 A content-driven catalog of automotive fluids (engine oils, coolants, …). The landing page (`/`) markets the wholesale business and takes general inquiries; customers can also browse the catalog, add products to a quote cart and submit a Request for Quote (RFQ). The spec is in [TRD.md](TRD.md).
 
-Planning, delivery, releases, and incident handling follow the [project lifecycle](docs/lifecycle.md). See [CONTRIBUTING.md](CONTRIBUTING.md) for the issue and PR workflow and [SECURITY.md](SECURITY.md) for private vulnerability reporting.
+Planning, delivery, releases, and incident handling follow the [project lifecycle](docs/lifecycle.md). See [CONTRIBUTING.md](CONTRIBUTING.md) for the issue and PR workflow and [SECURITY.md](SECURITY.md) for private vulnerability reporting. [Flow diagrams](docs/flows/README.md) show how each feature and CI job works.
 
 | Layer | Tech |
 | --- | --- |
