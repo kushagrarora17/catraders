@@ -1,6 +1,6 @@
 {
   "$schema": "./node_modules/fallow/schema.json",
-  "workspaces": { "patterns": ["studio", "video"] },
+  "workspaces": { "patterns": ["studio"] },
   "entry": ["workers/content-review/index.ts"],
   "ignoreDependencies": ["styled-components", "netlify-cli"],
   "framework": [
