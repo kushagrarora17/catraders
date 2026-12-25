@@ -5,7 +5,8 @@ Mermaid diagrams of every feature and GitHub Actions workflow, drawn from the co
 | File | Covers |
 | --- | --- |
 | [Storefront](storefront.md) | Customer journey, catalog search, product, landing, category and city pages, markdown for agents, sitemap |
-| [Leads](leads.md) | Quote list, quote request, inquiry, abuse checks, emails, daily digest, lead status |
+| [Leads](leads.md) | Quote list and cart states, quote request, inquiry, abuse checks, emails, daily digest, lead status |
+| [UI state](ui-state.md) | Where UI state lives, quote store, saving and restoring the cart, forms, catalog filters |
 | [Content](content.md) | Studio publishing and cache refresh, AI content review, guides, bulk scripts |
 | [MCP](mcp.md) | OAuth sign-in, operators, tool calls, visibility, CSV import |
 | [Analytics](analytics.md) | Event sources, form funnel, hourly snapshot |
