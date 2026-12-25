@@ -72,6 +72,19 @@ test.describe("product listing", () => {
     await expect(page).toHaveURL(/category=engine-oil/);
   });
 
+  for (const [width, height] of [[1366, 768], [1366, 650], [1280, 720], [1024, 600]]) {
+    test(`desktop Apply filters is in the viewport on load and while scrolling at ${width}x${height}`, async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      for (const url of ["/products", "/products?category=engine-oil"]) {
+        await page.goto(url);
+        const apply = page.getByRole("button", { name: "Apply filters" }).first();
+        await expect(apply).toBeInViewport({ ratio: 1 });
+        await page.mouse.wheel(0, 300);
+        await expect(apply).toBeInViewport({ ratio: 1 });
+      }
+    });
+  }
+
   test("browses categories with breadcrumbs and sub-categories", async ({ page }) => {
     await page.goto("/products?category=engine-oil");
     await expect(page.getByRole("heading", { name: "Engine Oil" })).toBeVisible();
