@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 import { sendAnalytics } from "./analytics";
+import { captureServerStart } from "./error-analytics";
 import { leadEvents, statusChangeEvent } from "./form-analytics";
 
 const saved = { token: process.env.NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN, site: process.env.SITE_URL };
@@ -71,5 +72,18 @@ test("nothing is sent locally or without a token, and failures don't throw", asy
     expect(await sendAnalytics(events, async () => { throw new Error("down"); })).toBe(false);
   } finally {
     error.mockRestore();
+  }
+});
+
+test("a server start waits longer than other events, because startup blocks the process", async () => {
+  const timeout = spyOn(AbortSignal, "timeout");
+  const request = spyOn(globalThis, "fetch").mockResolvedValue(new Response("{}"));
+  try {
+    expect(await captureServerStart()).toBe(true);
+    expect(timeout).toHaveBeenCalledWith(60_000);
+    expect(JSON.parse(String(request.mock.calls[0][1]?.body)).batch[0].event).toBe("server_started");
+  } finally {
+    timeout.mockRestore();
+    request.mockRestore();
   }
 });

@@ -9,5 +9,7 @@ export function captureServerError(error: unknown, route: string, routeType: str
   }]);
 }
 
+const START_TIMEOUT_MS = 60_000;
+
 export const captureServerStart = () =>
-  sendAnalytics([{ event: "server_started", distinctId: "system:web", properties: {} }]);
+  sendAnalytics([{ event: "server_started", distinctId: "system:web", properties: {} }], fetch, START_TIMEOUT_MS);

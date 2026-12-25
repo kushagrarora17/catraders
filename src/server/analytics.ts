@@ -22,7 +22,7 @@ function siteHostname() {
 
 const isLocal = (hostname: string) => /^(localhost|127\.0\.0\.1|\[::1\])$/.test(hostname);
 
-export async function sendAnalytics(events: AnalyticsEvent[], send: Fetch = fetch) {
+export async function sendAnalytics(events: AnalyticsEvent[], send: Fetch = fetch, timeoutMs = 3000) {
   const token = process.env.NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN;
   const hostname = siteHostname();
   if (!token || isLocal(hostname)) return false;
@@ -41,7 +41,7 @@ export async function sendAnalytics(events: AnalyticsEvent[], send: Fetch = fetc
           properties: { $host: hostname, $process_person_profile: false, $geoip_disable: true, ...properties },
         })),
       }),
-      signal: AbortSignal.timeout(3000),
+      signal: AbortSignal.timeout(timeoutMs),
     });
     if (!response.ok) console.error("[analytics] Capture failed", response.status);
     return response.ok;
