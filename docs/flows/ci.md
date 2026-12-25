@@ -61,7 +61,7 @@ flowchart LR
   T(["PR, push to main, or manual run"]) --> Q & W & B & E & S & TF & AL & CQ
   T -->|"PR only"| DR["dependency-review<br/>fails on high severity"]
 
-  Q["quality<br/>fallow audit of app, studio and video"]
+  Q["quality<br/>fallow audit of app and studio"]
   W["web<br/>policy, lint, typecheck, worker build,<br/>migrate, migration drift, unit tests, build"]
   B["bundle<br/>analyze, size summary, bundle-report artifact"]
   E["e2e<br/>Playwright and coverage threshold,<br/>e2e-report artifact"]
