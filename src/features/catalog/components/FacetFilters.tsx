@@ -2,7 +2,7 @@
 
 import type { Route } from "next";
 import Link from "next/link";
-import { useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import type { FACETS_QUERY_RESULT } from "@/sanity/types";
 import { catalogFilterParams as filterParams, type CatalogFilters } from "../filters";
 
@@ -139,11 +139,26 @@ export function FacetFilters(props: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [mobileOpen, setMobileOpen] = useState(false);
   const titleId = useId();
+  const panel = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = panel.current;
+    if (!el) return;
+    // The panel starts below the breadcrumbs/title, so size it to the space left in the viewport
+    // from its current top (which settles at the sticky offset once scrolled).
+    const fit = () => {
+      const top = Math.max(el.getBoundingClientRect().top, parseFloat(getComputedStyle(el).top) || 0);
+      el.style.maxHeight = `${Math.max(240, window.innerHeight - top - 16)}px`;
+    };
+    fit();
+    window.addEventListener("scroll", fit, { passive: true });
+    window.addEventListener("resize", fit);
+    return () => { window.removeEventListener("scroll", fit); window.removeEventListener("resize", fit); };
+  }, []);
   const count = Number(props.filters.available) + Object.values(props.filters.attributes).reduce((total, values) => total + values.length, 0);
   const title = filterTitle(count);
   return (
     <>
-      <div className="sticky top-[calc(var(--header-height)+1rem)] hidden max-h-[calc(100dvh-var(--header-height)-2rem)] flex-col overflow-hidden rounded-xs border border-border bg-background md:flex">
+      <div ref={panel} className="sticky top-[calc(var(--header-height)+1rem)] hidden max-h-[calc(100dvh-var(--header-height)-2rem)] flex-col overflow-hidden rounded-xs border border-border bg-background md:flex">
         <h2 className="p-4 font-semibold">{title}</h2>
         <FilterForm {...props} />
       </div>
