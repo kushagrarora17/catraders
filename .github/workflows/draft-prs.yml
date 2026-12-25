@@ -1,14 +1,14 @@
 name: Draft new pull requests
 
 on:
-  pull_request_target:
+  pull_request:
     types: [opened]
 
 permissions: {}
 
 jobs:
   draft:
-    if: ${{ !github.event.pull_request.draft }}
+    if: ${{ !github.event.pull_request.draft && github.event.pull_request.head.repo.full_name == github.repository }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
